@@ -2,7 +2,10 @@
 export const INITIAL_RETRY_DELAY_MS = 500;
 /** Longest backoff delay, in milliseconds, when the API sends no `Retry-After`. */
 export const MAX_RETRY_DELAY_MS = 8_000;
-/** Longest wait the SDK accepts from `Retry-After`, in milliseconds. */
+/**
+ * Longest wait the SDK accepts from `Retry-After`, in milliseconds. When the API asks for
+ * longer, the call fails at once with the error (its `retryAfter` says how long to wait).
+ */
 export const MAX_RETRY_AFTER_MS = 60_000;
 
 export interface RetryContext {
@@ -35,8 +38,8 @@ export function isRetryableResponse(
 
 /**
  * The delay before retry number `retry` (0 for the first retry), in milliseconds.
- * `Retry-After` wins when present, capped at `MAX_RETRY_AFTER_MS`. Otherwise exponential
- * backoff with jitter: a random delay between half and all of
+ * `Retry-After` wins when present (the transport never waits past `MAX_RETRY_AFTER_MS`).
+ * Otherwise exponential backoff with jitter: a random delay between half and all of
  * `INITIAL_RETRY_DELAY_MS * 2^retry`, capped at `MAX_RETRY_DELAY_MS`.
  */
 export function retryDelay(

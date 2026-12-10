@@ -1,6 +1,6 @@
 import { VERSION } from '../version';
 import { ConnectionError, errorFromResponse, NotifyError, parseRetryAfter } from './errors';
-import { isRetryableResponse, retryDelay } from './retry';
+import { isRetryableResponse, MAX_RETRY_AFTER_MS, retryDelay } from './retry';
 import { sleep as defaultSleep, isBrowser, randomUUID, type Sleep } from './runtime';
 
 /** A `fetch`-compatible function. The global `fetch` is used when none is given. */
@@ -27,7 +27,7 @@ export type QueryValue = string | number | boolean | null | undefined;
 /** @internal One API operation, as resources describe it to the transport. */
 export interface ApiRequest {
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
-  /** A path relative to the base URL (`/contacts`), or an absolute URL on the API's origin. */
+  /** A path relative to the base URL (`/contacts`), or an absolute URL under the base URL. */
   path: string;
   /** Query parameters. `null` and `undefined` values are left out. */
   query?: Record<string, QueryValue> | undefined;
@@ -80,9 +80,13 @@ export class Transport {
     this.baseUrl = options.baseUrl.replace(/\/+$/, '');
     this.timeout = options.timeout;
     this.maxRetries = options.maxRetries;
-    // Look the global up on every call (not once, detached), so polyfills installed later
-    // work and runtimes that need `fetch` called on the global scope are happy.
-    this.fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+    // Call `fetch` as a plain function, never as a method of the transport: browsers and
+    // Workers throw "Illegal invocation" when the native fetch gets another `this`. The global
+    // is looked up on every call, so polyfills installed later work too.
+    const customFetch = options.fetch;
+    this.fetch = customFetch
+      ? (input, init) => customFetch(input, init)
+      : (input, init) => globalThis.fetch(input, init);
     this.sleep = options.sleep ?? defaultSleep;
     this.random = options.random ?? Math.random;
     this.userAgent = isBrowser() ? null : `notifylk-node/${VERSION}`;
@@ -134,6 +138,10 @@ export class Transport {
       const context = { method: request.method, send };
       if (retry < maxRetries && isRetryableResponse(response.status, error.code, context)) {
         const retryAfter = parseRetryAfter(response.headers.get('retry-after'));
+        // A wait longer than the cap is the caller's call: retrying early would only fail again.
+        if (retryAfter !== null && retryAfter * 1000 > MAX_RETRY_AFTER_MS) {
+          throw error;
+        }
         await this.sleep(retryDelay(retry, retryAfter, this.random), signal);
         continue;
       }
@@ -189,9 +197,9 @@ export class Transport {
     let url: URL;
     if (/^https?:\/\//i.test(path)) {
       url = new URL(path);
-      if (url.origin !== new URL(this.baseUrl).origin) {
-        // Never send the token to another host.
-        throw new NotifyError(`Refusing to send a request to ${url.origin}, outside the base URL.`);
+      if (!isUnderBaseUrl(url, this.baseUrl)) {
+        // Never send the token anywhere but the API.
+        throw new NotifyError(`Refusing to send a request to ${url.href}, outside the base URL.`);
       }
     } else {
       url = new URL(this.baseUrl + (path.startsWith('/') ? path : `/${path}`));
@@ -241,4 +249,24 @@ function parseBody(text: string, response: Response): unknown {
       cause: error,
     });
   }
+}
+
+/**
+ * Whether `url` lies under `baseUrl`: the same origin, and a path inside the base path
+ * (`https://gw.example/notify/v2/contacts` is under `https://gw.example/notify/v2`).
+ */
+export function isUnderBaseUrl(url: string | URL, baseUrl: string): boolean {
+  let target: URL;
+  let base: URL;
+  try {
+    target = new URL(url);
+    base = new URL(baseUrl);
+  } catch {
+    return false;
+  }
+  const basePath = base.pathname.replace(/\/+$/, '');
+  return (
+    target.origin === base.origin &&
+    (target.pathname === basePath || target.pathname.startsWith(`${basePath}/`))
+  );
 }

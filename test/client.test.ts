@@ -96,6 +96,22 @@ describe('Notify', () => {
     );
   });
 
+  it('calls a custom fetch as a plain function, as native fetch requires', async () => {
+    const { fetch: recorder, calls } = mockFetch(json(200, {}));
+    // Like the native fetch in browsers and Workers: "Illegal invocation" on another `this`.
+    const strictFetch = function (this: unknown, input: string, init: RequestInit) {
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError('Illegal invocation');
+      }
+      return recorder(input, init);
+    };
+    const { notify } = client(strictFetch, { maxRetries: 0 });
+
+    await notify.transport.request({ method: 'GET', path: '/account' });
+
+    expect(calls).toHaveLength(1);
+  });
+
   it('uses the global fetch when none is given', async () => {
     const { fetch, calls } = mockFetch(json(200, {}));
     vi.stubGlobal('fetch', fetch);
@@ -103,6 +119,16 @@ describe('Notify', () => {
     await new Notify({ token: 't' }).transport.request({ method: 'GET', path: '/account' });
 
     expect(calls).toHaveLength(1);
+  });
+
+  it('refuses to send the token outside the base path', async () => {
+    const { fetch, calls } = mockFetch();
+    const { notify } = client(fetch, { baseUrl: 'https://gw.example.com/notify/v2' });
+
+    await expect(
+      notify.transport.request({ method: 'GET', path: 'https://gw.example.com/other/v2/messages' }),
+    ).rejects.toBeInstanceOf(NotifyError);
+    expect(calls).toHaveLength(0);
   });
 
   it('refuses to send the token to another origin', async () => {

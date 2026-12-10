@@ -220,9 +220,9 @@ describe('Retry-After and backoff', () => {
     expect(sleep).toHaveBeenCalledWith(5000, undefined);
   });
 
-  it('caps Retry-After', async () => {
+  it('waits a Retry-After equal to the cap', async () => {
     const { fetch } = mockFetch(
-      apiError(429, 'rate_limited', {}, { 'retry-after': '3600' }),
+      apiError(429, 'rate_limited', {}, { 'retry-after': String(MAX_RETRY_AFTER_MS / 1000) }),
       json(200, {}),
     );
     const { notify, sleep } = client(fetch);
@@ -230,6 +230,30 @@ describe('Retry-After and backoff', () => {
     await notify.transport.request(get);
 
     expect(sleep).toHaveBeenCalledWith(MAX_RETRY_AFTER_MS, undefined);
+  });
+
+  it.each([
+    ['429', apiError(429, 'rate_limited', {}, { 'retry-after': '3600' })],
+    ['503', apiError(503, 'service_unavailable', {}, { 'retry-after': '61' })],
+  ])('throws at once when a %s Retry-After exceeds the cap', async (_status, reply) => {
+    const { fetch, calls } = mockFetch(reply, json(200, {}));
+    const { notify, sleep } = client(fetch);
+
+    const error = await notify.transport.request(get).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(NotifyError);
+    expect(calls).toHaveLength(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('reports the long Retry-After on the RateLimitError', async () => {
+    const { fetch } = mockFetch(apiError(429, 'rate_limited', {}, { 'retry-after': '3600' }));
+    const { notify } = client(fetch);
+
+    const error = await notify.transport.request(send).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(RateLimitError);
+    expect((error as RateLimitError).retryAfter).toBe(3600);
   });
 
   it('backs off exponentially with jitter without Retry-After', async () => {

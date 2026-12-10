@@ -1,6 +1,6 @@
 // Imports the packed package by name with `import` and makes one request through a fake
 // fetch. CI runs it on Node, Bun and Deno against the tarball from `pnpm pack`.
-import { Notify, NotifyError, PaginatedList, ValidationError, VERSION } from 'notifylk';
+import { Notify, NotifyError, ValidationError, VERSION } from 'notifylk';
 
 const runtime =
   typeof Bun !== 'undefined'
@@ -34,13 +34,10 @@ const notify = new Notify({
 assert(notify.baseUrl === 'https://api.notify.lk/v2', 'default base URL');
 assert(new ValidationError('x') instanceof NotifyError, 'error hierarchy');
 
-// PaginatedList is built by resources; the smoke check drives it directly to exercise the
-// transport (fetch, Headers, URL, AbortController) in this runtime.
-const page = await new PaginatedList(notify.transport, {
-  method: 'GET',
-  path: '/contacts',
-}).firstPage();
-assert(page.data[0]?.id === 'ct_1' && page.requestId === 'smoke', 'first page');
+// Drives the internal transport directly, to exercise fetch, Headers, URL and
+// AbortController in this runtime.
+const response = await notify.transport.request({ method: 'GET', path: '/contacts' });
+assert(response.data.data[0]?.id === 'ct_1' && response.requestId === 'smoke', 'response');
 assert(seen.url === 'https://api.notify.lk/v2/contacts', 'request URL');
 assert(seen.headers.get('authorization') === 'Bearer smoke-token', 'Authorization header');
 assert(seen.headers.get('user-agent') === `notifylk-node/${VERSION}`, 'User-Agent header');

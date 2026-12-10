@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PaginatedList } from '../src';
+import { NotifyError } from '../src';
+import { PaginatedList } from '../src/core/pagination';
 import type { ApiRequest } from '../src/core/transport';
 import { apiError, client, json, mockFetch } from './helpers';
 
@@ -170,5 +171,61 @@ describe('PaginatedList', () => {
       `${BASE}/contacts?per_page=2`,
       `${BASE}/contacts?per_page=2`,
     ]);
+  });
+
+  it('follows links.next only under the base path of a gateway base URL', async () => {
+    const gateway = 'https://gw.example.com/notify/v2';
+    const { fetch, calls } = mockFetch(
+      page(['ct_1'], { cursor: 'c2', url: `${gateway}/contacts?per_page=2&cursor=c2` }),
+      page(['ct_2'], { cursor: 'c3', url: 'https://gw.example.com/other/v2/contacts?cursor=c3' }),
+      page(['ct_3'], null),
+    );
+    const { notify } = client(fetch, { baseUrl: gateway });
+
+    const items = await collect(new PaginatedList<Contact>(notify.transport, request));
+
+    expect(items).toHaveLength(3);
+    expect(calls.map((call) => call.url)).toEqual([
+      `${gateway}/contacts?per_page=2`,
+      `${gateway}/contacts?per_page=2&cursor=c2`,
+      // Same origin, but outside the base path: the cursor is used instead.
+      `${gateway}/contacts?per_page=2&cursor=c3`,
+    ]);
+  });
+
+  it('does not treat a sibling path that shares the prefix as under the base path', async () => {
+    const gateway = 'https://gw.example.com/notify/v2';
+    const { fetch, calls } = mockFetch(
+      page(['ct_1'], {
+        cursor: 'c2',
+        url: 'https://gw.example.com/notify/v2-evil/contacts?cursor=c2',
+      }),
+      page(['ct_2'], null),
+    );
+    const { notify } = client(fetch, { baseUrl: gateway });
+
+    await collect(new PaginatedList<Contact>(notify.transport, request));
+
+    expect(calls[1]?.url).toBe(`${gateway}/contacts?per_page=2&cursor=c2`);
+  });
+
+  it('stops with a NotifyError when the API repeats a cursor', async () => {
+    const { fetch, calls } = mockFetch(
+      page(['ct_1'], { cursor: 'c2' }),
+      page(['ct_2'], { cursor: 'c2' }),
+      page(['ct_2'], { cursor: 'c2' }),
+    );
+
+    const items: Contact[] = [];
+    const error = await (async () => {
+      for await (const item of list(fetch).list) {
+        items.push(item);
+      }
+    })().catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(NotifyError);
+    expect((error as NotifyError).message).toContain('already returned');
+    expect(items.map((item) => item.id)).toEqual(['ct_1', 'ct_2']);
+    expect(calls).toHaveLength(2);
   });
 });

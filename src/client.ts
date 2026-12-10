@@ -1,10 +1,11 @@
 import type { Sleep } from './core/runtime';
 import { type FetchLike, Transport } from './core/transport';
-import { AccountResource } from './resources/account';
-import { Campaigns } from './resources/campaigns';
-import { Contacts } from './resources/contacts';
-import { Groups } from './resources/groups';
-import { Messages } from './resources/messages';
+import type { AccountResource, Campaigns, Contacts, Groups, Messages } from './resources';
+import { AccountResource as AccountClass } from './resources/account';
+import { Campaigns as CampaignsClass } from './resources/campaigns';
+import { Contacts as ContactsClass } from './resources/contacts';
+import { Groups as GroupsClass } from './resources/groups';
+import { Messages as MessagesClass } from './resources/messages';
 
 /** The production API. */
 export const DEFAULT_BASE_URL = 'https://api.notify.lk/v2';
@@ -73,10 +74,10 @@ export class Notify {
     this.baseUrl = this.transport.baseUrl;
     this.timeout = this.transport.timeout;
     this.maxRetries = this.transport.maxRetries;
-    this.messages = new Messages(this.transport);
-    this.campaigns = new Campaigns(this.transport);
-    this.contacts = new Contacts(this.transport);
-    this.groups = new Groups(this.transport);
-    this.account = new AccountResource(this.transport);
+    this.messages = new MessagesClass(this.transport);
+    this.campaigns = new CampaignsClass(this.transport);
+    this.contacts = new ContactsClass(this.transport);
+    this.groups = new GroupsClass(this.transport);
+    this.account = new AccountClass(this.transport);
   }
 }

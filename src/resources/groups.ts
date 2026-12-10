@@ -1,5 +1,6 @@
-import { PaginatedList } from '../core/pagination';
+import { PaginatedList as List } from '../core/pagination';
 import type { RequestOptions, Transport } from '../core/transport';
+import type { PaginatedList } from './index';
 import { query, segment, single } from './shared';
 import type { DeleteResult, Group, GroupParams, ListGroupsParams, Result } from './types';
 
@@ -16,7 +17,7 @@ export class Groups {
    * `GET /groups` (`listGroups`).
    */
   list(params?: ListGroupsParams, options?: RequestOptions): PaginatedList<Group> {
-    return new PaginatedList<Group>(
+    return new List<Group>(
       this.transport,
       { method: 'GET', path: '/groups', query: query(params) },
       options,

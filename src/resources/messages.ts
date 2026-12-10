@@ -1,5 +1,6 @@
-import { PaginatedList } from '../core/pagination';
+import { PaginatedList as List } from '../core/pagination';
 import type { RequestOptions, Transport } from '../core/transport';
+import type { PaginatedList } from './index';
 import { query, segment, single } from './shared';
 import type {
   ListMessagesParams,
@@ -20,8 +21,11 @@ export class Messages {
    * Send a message to one or more recipients.
    *
    * The SDK sends an `Idempotency-Key` (a new UUID per call unless you pass `idempotencyKey`)
-   * and reuses it on every retry, so a retried send is never sent or billed twice. With
-   * `schedule_at`, the campaign is `scheduled` and `messages` is empty until it fires.
+   * and reuses it on every retry, so a retried send is never sent or billed twice. If the send
+   * fails after its retries, the error's `idempotencyKey` holds the key to resend with. If you
+   * may abort the call (`signal`), pass your own `idempotencyKey`: an abort rejects with the
+   * signal's reason, which does not carry the key. With `schedule_at` (a string or a valid
+   * `Date`), the campaign is `scheduled` and `messages` is empty until it fires.
    *
    * `POST /messages` (`sendMessage`).
    */
@@ -37,7 +41,8 @@ export class Messages {
    * Send multiple messages with different bodies in one request.
    *
    * Each item becomes one campaign, and items succeed or fail independently: check `status`
-   * on every entry of `results`. The `Idempotency-Key` works as on `send()`.
+   * on every entry of `results`. The `Idempotency-Key`, and passing your own when you may
+   * abort the call, work as on `send()`.
    *
    * `POST /messages/bulk` (`sendBulkMessages`).
    */
@@ -57,7 +62,7 @@ export class Messages {
    * `GET /messages` (`listMessages`).
    */
   list(params?: ListMessagesParams, options?: RequestOptions): PaginatedList<Message> {
-    return new PaginatedList<Message>(
+    return new List<Message>(
       this.transport,
       { method: 'GET', path: '/messages', query: query(params) },
       options,

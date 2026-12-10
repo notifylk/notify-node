@@ -1,5 +1,6 @@
-import { PaginatedList } from '../core/pagination';
+import { PaginatedList as List } from '../core/pagination';
 import type { RequestOptions, Transport } from '../core/transport';
+import type { PaginatedList } from './index';
 import { query, segment, single } from './shared';
 import type { Campaign, ListCampaignsParams, Result } from './types';
 
@@ -16,7 +17,7 @@ export class Campaigns {
    * `GET /campaigns` (`listCampaigns`).
    */
   list(params?: ListCampaignsParams, options?: RequestOptions): PaginatedList<Campaign> {
-    return new PaginatedList<Campaign>(
+    return new List<Campaign>(
       this.transport,
       { method: 'GET', path: '/campaigns', query: query(params) },
       options,

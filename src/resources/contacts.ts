@@ -1,5 +1,6 @@
-import { PaginatedList } from '../core/pagination';
+import { PaginatedList as List } from '../core/pagination';
 import type { RequestOptions, Transport } from '../core/transport';
+import type { PaginatedList } from './index';
 import { query, segment, single } from './shared';
 import type {
   Contact,
@@ -23,7 +24,7 @@ export class Contacts {
    * `GET /contacts` (`listContacts`).
    */
   list(params?: ListContactsParams, options?: RequestOptions): PaginatedList<Contact> {
-    return new PaginatedList<Contact>(
+    return new List<Contact>(
       this.transport,
       { method: 'GET', path: '/contacts', query: query(params) },
       options,

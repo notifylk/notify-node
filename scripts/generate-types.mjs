@@ -3,10 +3,11 @@
 //   node scripts/generate-types.mjs            write the file
 //   node scripts/generate-types.mjs --check    fail if the checked-in file is out of date
 //   node scripts/generate-types.mjs --spec <path or URL>
+//   SPEC_URL=<path or URL> node scripts/generate-types.mjs [--check]
 //
-// The spec defaults to the snapshot in spec/openapi.yaml. Once the public spec is
-// served (notifylk/notify-new-laravel-app#667), CI passes
-// --spec https://api.notify.lk/v2/openapi.json instead.
+// The spec is --spec, else the SPEC_URL environment variable, else the snapshot in
+// spec/openapi.yaml. Once the public spec is served (notifylk/notify-new-laravel-app#667),
+// CI sets SPEC_URL=https://api.notify.lk/v2/openapi.json.
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -19,7 +20,7 @@ const output = new URL(outputPath, root);
 const { values } = parseArgs({
   options: {
     check: { type: 'boolean', default: false },
-    spec: { type: 'string', default: 'spec/openapi.yaml' },
+    spec: { type: 'string', default: process.env.SPEC_URL || 'spec/openapi.yaml' },
   },
 });
 

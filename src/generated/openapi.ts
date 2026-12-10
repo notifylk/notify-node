@@ -395,7 +395,7 @@ export interface components {
                 /**
                  * Format: uri
                  * @description Link to the API reference, where the "Errors" section lists every code.
-                 * @example https://app.notify.lk/developers/playground
+                 * @example https://developer.notify.lk/v2/
                  */
                 doc_url: string;
             };
@@ -977,7 +977,7 @@ export interface components {
                  *         "code": "payload_too_large",
                  *         "message": "The request body is too large.",
                  *         "request_id": "01a1bc72-a77a-7307-ad47-895ae96b51e4",
-                 *         "doc_url": "https://app.notify.lk/developers/playground"
+                 *         "doc_url": "https://developer.notify.lk/v2/"
                  *       }
                  *     }
                  */
@@ -1009,7 +1009,7 @@ export interface components {
                  *         "code": "rate_limited",
                  *         "message": "Too many requests. Please slow down and retry.",
                  *         "request_id": "01a1bc72-a77a-7307-ad47-895ae96b51e4",
-                 *         "doc_url": "https://app.notify.lk/developers/playground"
+                 *         "doc_url": "https://developer.notify.lk/v2/"
                  *       }
                  *     }
                  */
@@ -1033,7 +1033,7 @@ export interface components {
                  *         "code": "server_error",
                  *         "message": "An unexpected error occurred. Please try again or contact support.",
                  *         "request_id": "01a1bc72-a77a-7307-ad47-895ae96b51e4",
-                 *         "doc_url": "https://app.notify.lk/developers/playground"
+                 *         "doc_url": "https://developer.notify.lk/v2/"
                  *       }
                  *     }
                  */
@@ -1085,7 +1085,7 @@ export interface components {
                  *         "code": "campaign_not_cancellable",
                  *         "message": "Only a scheduled campaign that has not started can be cancelled. This campaign is processing.",
                  *         "request_id": "01a1bc72-a77a-7307-ad47-895ae96b51e4",
-                 *         "doc_url": "https://app.notify.lk/developers/playground",
+                 *         "doc_url": "https://developer.notify.lk/v2/",
                  *         "details": {
                  *           "status": "processing"
                  *         }
@@ -1108,7 +1108,7 @@ export interface components {
                  *         "code": "unauthenticated",
                  *         "message": "A valid API token is required. Send it as: Authorization: Bearer <token>.",
                  *         "request_id": "01a1bc72-a77a-7307-ad47-895ae96b51e4",
-                 *         "doc_url": "https://app.notify.lk/developers/playground"
+                 *         "doc_url": "https://developer.notify.lk/v2/"
                  *       }
                  *     }
                  */
@@ -1144,7 +1144,7 @@ export interface components {
                  *           }
                  *         },
                  *         "request_id": "01a1bc72-a77a-7307-ad47-895ae96b51e4",
-                 *         "doc_url": "https://app.notify.lk/developers/playground"
+                 *         "doc_url": "https://developer.notify.lk/v2/"
                  *       }
                  *     }
                  */
@@ -1188,7 +1188,7 @@ export interface components {
                  *           }
                  *         },
                  *         "request_id": "01a1bc72-a77a-7307-ad47-895ae96b51e4",
-                 *         "doc_url": "https://app.notify.lk/developers/playground"
+                 *         "doc_url": "https://developer.notify.lk/v2/"
                  *       }
                  *     }
                  */
@@ -1212,7 +1212,7 @@ export interface components {
                  *         "code": "not_found",
                  *         "message": "The requested resource was not found.",
                  *         "request_id": "01a1bc72-a77a-7307-ad47-895ae96b51e4",
-                 *         "doc_url": "https://app.notify.lk/developers/playground"
+                 *         "doc_url": "https://developer.notify.lk/v2/"
                  *       }
                  *     }
                  */
@@ -1240,7 +1240,7 @@ export interface components {
                  *         "code": "method_not_allowed",
                  *         "message": "This HTTP method is not supported for this endpoint. Supported methods: GET, HEAD.",
                  *         "request_id": "01a1bc72-a77a-7307-ad47-895ae96b51e4",
-                 *         "doc_url": "https://app.notify.lk/developers/playground"
+                 *         "doc_url": "https://developer.notify.lk/v2/"
                  *       }
                  *     }
                  */
@@ -1505,7 +1505,7 @@ export interface operations {
                      *         "code": "service_unavailable",
                      *         "message": "Another send from this account was being processed at the same time, so this one could not be completed. Nothing was sent or billed; retry the same request.",
                      *         "request_id": "01a1bc72-a77a-7307-ad47-895ae96b51e4",
-                     *         "doc_url": "https://app.notify.lk/developers/playground"
+                     *         "doc_url": "https://developer.notify.lk/v2/"
                      *       }
                      *     }
                      */

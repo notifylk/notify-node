@@ -41,11 +41,8 @@ CommonJS works too: `const { Notify } = require('notifylk');`.
 Keep the token on your server. Don't ship it to a browser.
 
 <!--
-  The resource examples below (from "Send a message" to "Per-call options") use the method
-  names planned in notifylk/notify-new-laravel-app#656: notify.messages.send / sendBulk /
-  list / get, notify.campaigns.list / get / cancel, notify.contacts.*, notify.groups.*,
-  notify.account.get, with per-call options as the last argument. Keep them in step with the
-  resources when names or result shapes change.
+  The resource examples below (from "Send a message" to "Per-call options") follow
+  src/resources. Keep them in step when method names or result shapes change.
 -->
 
 ## Send a message
@@ -59,7 +56,11 @@ const result = await notify.messages.send({
 });
 
 console.log(result.campaign.id); // cmp_…
+console.log(result.messages); // one per recipient: { id, to, status, … }
 ```
+
+Results are the API's objects with their `snake_case` fields, plus `requestId` (the
+response's `X-Request-Id`; quote it to support).
 
 ## Send in bulk
 
@@ -72,9 +73,16 @@ const result = await notify.messages.sendBulk({
     { from: 'MyBrand', to: ['+94712345678', '+94761234567'], body: 'Doors open at 7.' },
   ],
 });
-```
 
-Each item is accepted or fails on its own: check each item's `status` in the result.
+// Each item is accepted or fails on its own, so check every entry of `results`.
+for (const item of result.results) {
+  if (item.status === 'accepted') {
+    console.log(item.index, item.campaign?.id);
+  } else {
+    console.error(item.index, item.error?.code, item.error?.message);
+  }
+}
+```
 
 ## Schedule a send
 
@@ -139,7 +147,8 @@ Every error from an API call is a `NotifyError`, or a subclass for its family:
 | `ConnectionError`          | no response: a network error or a timeout                               | `timedOut`   |
 
 Each has `code` (the API's error code, e.g. `validation_failed`), `status`, `details`,
-`requestId` (quote it to support) and `docUrl`.
+`requestId` (quote it to support) and `docUrl`. An error from a send also has
+`idempotencyKey`: see below.
 
 ```ts
 import { InsufficientBalanceError, NotifyError, ValidationError } from 'notifylk';
@@ -185,6 +194,14 @@ await notify.messages.send(
   { idempotencyKey: `otp-${user.id}-${attempt.id}` },
 );
 ```
+
+When a send still fails after its retries (a `ConnectionError`, a `409` or a `5xx`), it may
+or may not have gone out. Resend it with the key the error carries,
+`{ idempotencyKey: error.idempotencyKey }`, and the API never sends or bills it twice.
+
+**If you may abort a send** (with `signal`), pass your own `idempotencyKey`. An aborted call
+rejects with the signal's `reason`, which doesn't carry the generated key, so without your
+own key you can't safely resend it.
 
 ## Per-call options
 

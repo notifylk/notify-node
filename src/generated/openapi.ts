@@ -436,7 +436,7 @@ export interface components {
              *     rejected with `422 validation_failed`.
              * @default true
              */
-            save_contacts: boolean | null;
+            save_contacts?: boolean | null;
             /**
              * Format: date-time
              * @description When to send, as an ISO 8601 date-time with an explicit offset
@@ -480,7 +480,7 @@ export interface components {
                  *     if any of them has `save_contacts: true`, whatever the order.
                  * @default true
                  */
-                save_contacts: boolean | null;
+                save_contacts?: boolean | null;
                 client_ref?: string | null;
             }[];
         };

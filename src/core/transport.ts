@@ -18,6 +18,10 @@ export interface RequestOptions {
    * The `Idempotency-Key` of a send (`messages.send`, `messages.sendBulk`). By default the SDK
    * generates a UUID v4 per call. The same key is sent on every retry of the call. Ignored by
    * other operations.
+   *
+   * If you may abort a send (`signal`), pass your own key: an aborted call rejects with the
+   * signal's `reason`, which does not carry the generated key, yet the send may already have
+   * reached the API. Resend with the same key so it is never sent or billed twice.
    */
   idempotencyKey?: string | undefined;
 }

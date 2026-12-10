@@ -42,7 +42,8 @@ export class NotifyError extends Error {
    * generated it or you passed it; `undefined` for other operations. When a send fails after
    * its retries (a `ConnectionError`, a `409` or a `5xx`), it may or may not have gone out:
    * resend it with this key (the `idempotencyKey` option) so the API never sends or bills it
-   * twice.
+   * twice. A send you abort rejects with the signal's `reason` instead, without this key: if
+   * you may abort a send, pass your own `idempotencyKey`.
    */
   readonly idempotencyKey?: string;
 

@@ -1,6 +1,6 @@
 // Imports the packed package by name with `import` and makes one request through a fake
 // fetch. CI runs it on Node, Bun and Deno against the tarball from `pnpm pack`.
-import { Notify, NotifyError, ValidationError, VERSION } from 'notifylk';
+import { Notify, NotifyError, ValidationError, VERSION, verifyWebhook } from 'notifylk';
 
 const runtime =
   typeof Bun !== 'undefined'
@@ -41,5 +41,20 @@ assert(response.data.data[0]?.id === 'ct_1' && response.requestId === 'smoke', '
 assert(seen.url === 'https://api.notify.lk/v2/contacts', 'request URL');
 assert(seen.headers.get('authorization') === 'Bearer smoke-token', 'Authorization header');
 assert(seen.headers.get('user-agent') === `notifylk-node/${VERSION}`, 'User-Agent header');
+
+// verifyWebhook with a request signed by the API's PHP signer, to exercise Web Crypto,
+// TextEncoder and atob in this runtime. Node 18 needs Web Crypto installed, as the README says.
+globalThis.crypto ??= (await import('node:crypto')).webcrypto;
+const events = await verifyWebhook({
+  body: '{"events":[{"id":"evt_01JDQ3X7KH8M2N5P6R0T4VWXYZ","type":"webhook.test","created_at":"2026-07-10T09:32:00Z","data":{}}]}',
+  headers: new Headers({
+    'webhook-id': 'wh_01JDQ3X7KM8M2N5P6R0T4VWXYZ',
+    'webhook-timestamp': '1796465800',
+    'webhook-signature': 'v1,cqr8fsCxEjmYh+LvFAJAL64Wpn6Vr/DbcBSPRCaGvgM=',
+  }),
+  secret: 'whsec_vAKuph3y09LKjcSZb7Nj8bDJPwR2JmceEBfiAtHWKFA=',
+  tolerance: Math.abs(Date.now() / 1000 - 1796465800) + 60,
+});
+assert(events[0]?.type === 'webhook.test', 'verifyWebhook');
 
 console.log(`ESM import OK on ${runtime}: notifylk ${VERSION}`);

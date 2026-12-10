@@ -1,6 +1,13 @@
 // Imports the packed package by name with `require` and makes one request through a fake
 // fetch. CI runs it on Node and Bun against the tarball from `pnpm pack`.
-const { Notify, NotifyError, ValidationError, VERSION } = require('notifylk');
+const {
+  Notify,
+  NotifyError,
+  ValidationError,
+  VERSION,
+  verifyWebhook,
+  WebhookVerificationError,
+} = require('notifylk');
 
 const runtime = typeof Bun !== 'undefined' ? `Bun ${Bun.version}` : `Node ${process.version}`;
 
@@ -29,6 +36,8 @@ async function main() {
 
   assert(notify.baseUrl === 'https://api.notify.lk/v2', 'default base URL');
   assert(new ValidationError('x') instanceof NotifyError, 'error hierarchy');
+  assert(typeof verifyWebhook === 'function', 'verifyWebhook export');
+  assert(new WebhookVerificationError('x') instanceof Error, 'WebhookVerificationError export');
 
   // Drives the internal transport directly, to exercise fetch, Headers, URL and AbortController.
   const response = await notify.transport.request({ method: 'GET', path: '/contacts' });

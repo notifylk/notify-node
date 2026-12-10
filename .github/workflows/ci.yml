@@ -28,8 +28,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       # Checks src/generated/openapi.ts against the spec snapshot in spec/openapi.yaml. Once
-      # the public spec is served (notifylk/notify-new-laravel-app#667), this becomes
-      # `pnpm check:types --spec https://api.notify.lk/v2/openapi.json`.
+      # the public spec is served (notifylk/notify-new-laravel-app#667), set
+      # `env: { SPEC_URL: https://api.notify.lk/v2/openapi.json }` on this step.
       - run: pnpm check:types
 
   test:

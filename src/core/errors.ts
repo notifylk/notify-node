@@ -15,6 +15,7 @@ export interface NotifyErrorInit {
   requestId?: string | null;
   docUrl?: string | null;
   headers?: Headers | null;
+  idempotencyKey?: string | undefined;
   cause?: unknown;
 }
 
@@ -36,6 +37,15 @@ export class NotifyError extends Error {
   readonly docUrl: string | null;
   /** The response headers, when a response arrived. */
   readonly headers: Headers | null;
+  /**
+   * The `Idempotency-Key` a send (`messages.send`, `messages.sendBulk`) used, whether the SDK
+   * generated it or you passed it; `undefined` for other operations. When a send fails after
+   * its retries (a `ConnectionError`, a `409` or a `5xx`), it may or may not have gone out:
+   * resend it with this key (the `idempotencyKey` option) so the API never sends or bills it
+   * twice. A send you abort rejects with the signal's `reason` instead, without this key: if
+   * you may abort a send, pass your own `idempotencyKey`.
+   */
+  readonly idempotencyKey?: string;
 
   constructor(message: string, init: NotifyErrorInit = {}) {
     super(message, init.cause === undefined ? undefined : { cause: init.cause });
@@ -45,6 +55,9 @@ export class NotifyError extends Error {
     this.requestId = init.requestId ?? null;
     this.docUrl = init.docUrl ?? null;
     this.headers = init.headers ?? null;
+    if (init.idempotencyKey !== undefined) {
+      this.idempotencyKey = init.idempotencyKey;
+    }
   }
 }
 
@@ -201,7 +214,12 @@ const stringOrNull = (value: unknown): string | null => (typeof value === 'strin
  * Builds the error for a non-2xx response: by the API's error `code` when the SDK knows it,
  * otherwise by HTTP status.
  */
-export function errorFromResponse(status: number, headers: Headers, body: unknown): NotifyError {
+export function errorFromResponse(
+  status: number,
+  headers: Headers,
+  body: unknown,
+  idempotencyKey?: string,
+): NotifyError {
   const error: ErrorBody = isObject(body) && isObject(body.error) ? body.error : {};
   const code = stringOrNull(error.code);
   const ErrorType = (code !== null ? classByCode[code] : undefined) ?? classByStatus(status);
@@ -215,6 +233,7 @@ export function errorFromResponse(status: number, headers: Headers, body: unknow
     headers,
     fields: isObject(error.fields) ? (error.fields as Record<string, string[]>) : null,
     retryAfter: parseRetryAfter(headers.get('retry-after')),
+    idempotencyKey,
   };
   return new ErrorType(message, init);
 }

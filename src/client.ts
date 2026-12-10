@@ -1,5 +1,11 @@
 import type { Sleep } from './core/runtime';
 import { type FetchLike, Transport } from './core/transport';
+import type { AccountResource, Campaigns, Contacts, Groups, Messages } from './resources';
+import { AccountResource as AccountClass } from './resources/account';
+import { Campaigns as CampaignsClass } from './resources/campaigns';
+import { Contacts as ContactsClass } from './resources/contacts';
+import { Groups as GroupsClass } from './resources/groups';
+import { Messages as MessagesClass } from './resources/messages';
 
 /** The production API. */
 export const DEFAULT_BASE_URL = 'https://api.notify.lk/v2';
@@ -41,6 +47,16 @@ export class Notify {
   readonly maxRetries: number;
   /** @internal */
   readonly transport: Transport;
+  /** Send messages and track per-recipient delivery. */
+  readonly messages: Messages;
+  /** Campaigns, and cancelling a scheduled one. */
+  readonly campaigns: Campaigns;
+  /** The address book. */
+  readonly contacts: Contacts;
+  /** Contact groups. */
+  readonly groups: Groups;
+  /** The account and its credit balance. */
+  readonly account: AccountResource;
 
   constructor(options: NotifyOptions) {
     if (typeof options?.token !== 'string' || options.token.trim() === '') {
@@ -58,5 +74,10 @@ export class Notify {
     this.baseUrl = this.transport.baseUrl;
     this.timeout = this.transport.timeout;
     this.maxRetries = this.transport.maxRetries;
+    this.messages = new MessagesClass(this.transport);
+    this.campaigns = new CampaignsClass(this.transport);
+    this.contacts = new ContactsClass(this.transport);
+    this.groups = new GroupsClass(this.transport);
+    this.account = new AccountClass(this.transport);
   }
 }

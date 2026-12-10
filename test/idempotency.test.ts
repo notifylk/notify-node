@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  ConnectionError,
+  IdempotencyError,
+  NotifyError,
+  ServerError,
+  ValidationError,
+} from '../src';
 import { randomUUID } from '../src/core/runtime';
 import type { ApiRequest } from '../src/core/transport';
-import { apiError, client, json, mockFetch, networkError } from './helpers';
+import { apiError, client, hang, json, mockFetch, networkError } from './helpers';
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -78,6 +85,71 @@ describe('Idempotency-Key', () => {
 
     expect(calls[0]?.headers.has('idempotency-key')).toBe(false);
     expect(calls[1]?.headers.has('idempotency-key')).toBe(false);
+  });
+});
+
+describe('The Idempotency-Key on errors', () => {
+  async function failure(promise: Promise<unknown>): Promise<NotifyError> {
+    const error = await promise.then(
+      () => {
+        throw new Error('Expected the call to fail.');
+      },
+      (reason: unknown) => reason,
+    );
+    expect(error).toBeInstanceOf(NotifyError);
+    return error as NotifyError;
+  }
+
+  it('carries the generated key when a send fails after its retries', async () => {
+    const { fetch, calls } = mockFetch(networkError(), networkError(), networkError());
+    const { notify } = client(fetch);
+
+    const error = await failure(notify.transport.request(send));
+
+    expect(error).toBeInstanceOf(ConnectionError);
+    expect(error.idempotencyKey).toMatch(UUID_V4);
+    expect(error.idempotencyKey).toBe(calls[0]?.headers.get('idempotency-key'));
+  });
+
+  it.each([
+    ['a 409', () => apiError(409, 'idempotency_key_in_progress'), IdempotencyError],
+    ['a 503', () => apiError(503, 'service_unavailable'), ServerError],
+    ['a 500', () => apiError(500, 'server_error'), ServerError],
+    ['a 422', () => apiError(422, 'validation_failed'), ValidationError],
+  ])("carries the caller's key on %s", async (_label, reply, ErrorClass) => {
+    const { fetch } = mockFetch(reply(), reply(), reply());
+    const { notify } = client(fetch);
+
+    const error = await failure(notify.transport.request(send, { idempotencyKey: 'order-1234' }));
+
+    expect(error).toBeInstanceOf(ErrorClass);
+    expect(error.idempotencyKey).toBe('order-1234');
+  });
+
+  it('carries the key when a send times out', async () => {
+    const { fetch } = mockFetch(hang);
+    const { notify } = client(fetch, { maxRetries: 0, timeout: 5 });
+
+    const error = await failure(notify.transport.request(send, { idempotencyKey: 'order-1234' }));
+
+    expect(error).toBeInstanceOf(ConnectionError);
+    expect(error.idempotencyKey).toBe('order-1234');
+  });
+
+  it('leaves it undefined on other requests', async () => {
+    const { fetch } = mockFetch(networkError(), apiError(422, 'validation_failed'));
+    const { notify } = client(fetch, { maxRetries: 0 });
+
+    const read = await failure(notify.transport.request({ method: 'GET', path: '/messages' }));
+    const write = await failure(
+      notify.transport.request(
+        { method: 'POST', path: '/contacts', body: {} },
+        { idempotencyKey: 'ignored' },
+      ),
+    );
+
+    expect(read.idempotencyKey).toBeUndefined();
+    expect(write.idempotencyKey).toBeUndefined();
   });
 });
 

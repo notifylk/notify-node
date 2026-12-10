@@ -36,7 +36,7 @@ const header = `/**
 
 // emptyObjectsUnknown: free-form objects such as `error.details` become
 // Record<string, unknown> instead of Record<string, never>.
-const ast = await openapiTS(source, { emptyObjectsUnknown: true });
+const ast = await openapiTS(source, { emptyObjectsUnknown: true, defaultNonNullable: false });
 const generated = header + astToString(ast);
 
 if (values.check) {

@@ -9,6 +9,19 @@ info:
   description: |
     Messaging API for Notify.lk.
 
+    ## Beta
+    API v2 is in beta. It is ready to build on: the endpoints, fields and
+    behaviour documented here are what the API does today, and the
+    "Compatibility" promise below applies during the beta as it will after
+    it. While in beta, v2 is enabled per account. To use it before the
+    public launch, contact support at
+    [support@notify.lk](mailto:support@notify.lk) and we will turn it on for
+    your account. Notable changes are announced by email to the accounts
+    that use v2, and in this reference.
+
+    If a breaking change ever becomes unavoidable during the beta, we will
+    announce it to the accounts using v2 in advance.
+
     ## Concepts
     - A **message** is one message to one recipient on one channel. Every
       message has its own id and status you can poll.
@@ -342,8 +355,9 @@ info:
     - **HTTPS only.** The URL must use `https` and resolve to a public
       address. It is checked when you save it and again before every
       request.
-    - **Source IP.** Every webhook request comes from one static IP
-      address, `WEBHOOK_SOURCE_IP_TBD`, which you can allowlist.
+    - **Source IP.** Every webhook request comes from either of these
+      static IP addresses: `52.58.66.82` or `52.58.5.45`. If you allowlist
+      source addresses, allow both. Settings → Webhooks lists them too.
 
     ### Headers
     - `webhook-id`: unique per request. It identifies the request, not an
@@ -434,6 +448,20 @@ paths:
     post:
       tags: [Messages]
       operationId: sendMessage
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X POST https://api.notify.lk/v2/messages \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -H "Idempotency-Key: 6f1c2b9e-8d4a-4f3e-9b7a-2c5d1e0f3a41" \
+              -d '{
+                "from": "MyBrand",
+                "to": ["+94771234567", "+94712345678"],
+                "body": "Hello!",
+                "client_ref": "order-1234"
+              }'
       security:
         - bearerAuth: ['messages:send']
       summary: Send a message to one or more recipients
@@ -547,10 +575,16 @@ paths:
                   code: service_unavailable
                   message: Another send from this account was being processed at the same time, so this one could not be completed. Nothing was sent or billed; retry the same request.
                   request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-                  doc_url: https://app.notify.lk/developers/playground
+                  doc_url: https://developer.notify.lk/v2/
     get:
       tags: [Messages]
       operationId: listMessages
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl "https://api.notify.lk/v2/messages?status=delivered&per_page=20" \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN"
       security:
         - bearerAuth: ['messages:read']
       summary: List messages
@@ -616,6 +650,30 @@ paths:
     post:
       tags: [Messages]
       operationId: sendBulkMessages
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X POST https://api.notify.lk/v2/messages/bulk \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -H "Idempotency-Key: 0b8e5c3a-71d2-4a9f-8e61-5f2c4d7b9a10" \
+              -d '{
+                "messages": [
+                  {
+                    "from": "MyBrand",
+                    "to": "+94771234567",
+                    "body": "Your order 1234 has shipped.",
+                    "client_ref": "order-1234"
+                  },
+                  {
+                    "from": "MyBrand",
+                    "to": ["+94712345678", "+94763456789"],
+                    "body": "Your order 1235 is ready for pickup.",
+                    "client_ref": "order-1235"
+                  }
+                ]
+              }'
       security:
         - bearerAuth: ['messages:send']
       summary: Send multiple messages with different bodies in one request
@@ -728,6 +786,12 @@ paths:
     get:
       tags: [Messages]
       operationId: getMessage
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl https://api.notify.lk/v2/messages/msg_01JDQ3X7KB3M8T4ZP6R0N5EWAC \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN"
       security:
         - bearerAuth: ['messages:read']
       summary: Get one message
@@ -766,6 +830,12 @@ paths:
     get:
       tags: [Campaigns]
       operationId: listCampaigns
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl "https://api.notify.lk/v2/campaigns?status=scheduled" \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN"
       security:
         - bearerAuth: ['messages:read']
       summary: List campaigns
@@ -829,6 +899,12 @@ paths:
     get:
       tags: [Campaigns]
       operationId: getCampaign
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl https://api.notify.lk/v2/campaigns/cmp_01JDQ3X7K9V2M8T4ZP6R0N5EWA \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN"
       security:
         - bearerAuth: ['messages:read']
       summary: Get one campaign with aggregate counts
@@ -867,6 +943,12 @@ paths:
     post:
       tags: [Campaigns]
       operationId: cancelCampaign
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X POST https://api.notify.lk/v2/campaigns/cmp_01JDQ3X7K9V2M8T4ZP6R0N5EWA/cancel \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN"
       security:
         - bearerAuth: ['messages:send']
       summary: Cancel a scheduled campaign
@@ -925,6 +1007,12 @@ paths:
     get:
       tags: [Account]
       operationId: getAccount
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl https://api.notify.lk/v2/account \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN"
       summary: Get the account and its balance
       responses:
         '401':
@@ -957,6 +1045,12 @@ paths:
     get:
       tags: [Contacts]
       operationId: listContacts
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl "https://api.notify.lk/v2/contacts?per_page=50" \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN"
       security:
         - bearerAuth: ['contacts:read']
         - bearerAuth: ['contacts:write']
@@ -1001,6 +1095,20 @@ paths:
     post:
       tags: [Contacts]
       operationId: createContact
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X POST https://api.notify.lk/v2/contacts \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "phone_number": "+94771234567",
+                "first_name": "Nimal",
+                "last_name": "Perera",
+                "email": "nimal@example.com",
+                "group_id": "grp_01JDQ3X7KD8M2N5P6R0T4VWXYZ"
+              }'
       security:
         - bearerAuth: ['contacts:write']
       summary: Create (or upsert) a contact
@@ -1072,6 +1180,12 @@ paths:
     get:
       tags: [Contacts]
       operationId: getContact
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl https://api.notify.lk/v2/contacts/ct_01JDQ3X7KC8M2N5P6R0T4VWXYZ \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN"
       security:
         - bearerAuth: ['contacts:read']
         - bearerAuth: ['contacts:write']
@@ -1105,6 +1219,19 @@ paths:
     put:
       tags: [Contacts]
       operationId: updateContact
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X PUT https://api.notify.lk/v2/contacts/ct_01JDQ3X7KC8M2N5P6R0T4VWXYZ \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "first_name": "Nimal",
+                "last_name": "Perera",
+                "email": "nimal@example.com",
+                "address": "12 Galle Road, Colombo 03"
+              }'
       security:
         - bearerAuth: ['contacts:write']
       summary: Replace a contact
@@ -1163,6 +1290,16 @@ paths:
     patch:
       tags: [Contacts]
       operationId: patchContact
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X PATCH https://api.notify.lk/v2/contacts/ct_01JDQ3X7KC8M2N5P6R0T4VWXYZ \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "email": "nimal.perera@example.com"
+              }'
       security:
         - bearerAuth: ['contacts:write']
       summary: Partially update a contact
@@ -1217,6 +1354,12 @@ paths:
     delete:
       tags: [Contacts]
       operationId: deleteContact
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X DELETE https://api.notify.lk/v2/contacts/ct_01JDQ3X7KC8M2N5P6R0T4VWXYZ \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN"
       security:
         - bearerAuth: ['contacts:write']
       summary: Delete a contact
@@ -1247,6 +1390,12 @@ paths:
     get:
       tags: [Groups]
       operationId: listGroups
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl "https://api.notify.lk/v2/groups?per_page=50" \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN"
       security:
         - bearerAuth: ['contacts:read']
         - bearerAuth: ['contacts:write']
@@ -1291,6 +1440,16 @@ paths:
     post:
       tags: [Groups]
       operationId: createGroup
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X POST https://api.notify.lk/v2/groups \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "name": "Customers"
+              }'
       security:
         - bearerAuth: ['contacts:write']
       summary: Create a group
@@ -1339,6 +1498,12 @@ paths:
     get:
       tags: [Groups]
       operationId: getGroup
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl https://api.notify.lk/v2/groups/grp_01JDQ3X7KD8M2N5P6R0T4VWXYZ \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN"
       security:
         - bearerAuth: ['contacts:read']
         - bearerAuth: ['contacts:write']
@@ -1372,6 +1537,16 @@ paths:
     put:
       tags: [Groups]
       operationId: updateGroup
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X PUT https://api.notify.lk/v2/groups/grp_01JDQ3X7KD8M2N5P6R0T4VWXYZ \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "name": "VIP customers"
+              }'
       security:
         - bearerAuth: ['contacts:write']
       summary: Rename a group
@@ -1416,6 +1591,16 @@ paths:
     patch:
       tags: [Groups]
       operationId: patchGroup
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X PATCH https://api.notify.lk/v2/groups/grp_01JDQ3X7KD8M2N5P6R0T4VWXYZ \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "name": "VIP customers"
+              }'
       security:
         - bearerAuth: ['contacts:write']
       summary: Rename a group (same as PUT)
@@ -1463,6 +1648,12 @@ paths:
     delete:
       tags: [Groups]
       operationId: deleteGroup
+      x-codeSamples:
+        - lang: Shell
+          label: curl
+          source: |
+            curl -X DELETE https://api.notify.lk/v2/groups/grp_01JDQ3X7KD8M2N5P6R0T4VWXYZ \
+              -H "Authorization: Bearer $NOTIFY_API_TOKEN"
       security:
         - bearerAuth: ['contacts:write']
       summary: Delete a group (contacts are kept)
@@ -1826,14 +2017,14 @@ components:
                   code: invalid_json
                   message: The request body is not valid JSON.
                   request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-                  doc_url: https://app.notify.lk/developers/playground
+                  doc_url: https://developer.notify.lk/v2/
             invalidIdempotencyKey:
               value:
                 error:
                   code: invalid_idempotency_key
                   message: The Idempotency-Key header must be a non-empty string of at most 255 characters.
                   request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-                  doc_url: https://app.notify.lk/developers/playground
+                  doc_url: https://developer.notify.lk/v2/
     Forbidden:
       description: |
         `account_inactive`: the account behind the token is inactive.
@@ -1860,21 +2051,21 @@ components:
                   code: account_inactive
                   message: This account is inactive. Please contact support.
                   request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-                  doc_url: https://app.notify.lk/developers/playground
+                  doc_url: https://developer.notify.lk/v2/
             apiAccessNotEnabled:
               value:
                 error:
                   code: api_access_not_enabled
                   message: API v2 access is not enabled for this account. Please contact support.
                   request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-                  doc_url: https://app.notify.lk/developers/playground
+                  doc_url: https://developer.notify.lk/v2/
             insufficientScope:
               value:
                 error:
                   code: insufficient_scope
                   message: 'This API token does not have the scope required for this request: messages:send.'
                   request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-                  doc_url: https://app.notify.lk/developers/playground
+                  doc_url: https://developer.notify.lk/v2/
                   details:
                     required_scopes: ['messages:send']
             forbidden:
@@ -1883,7 +2074,7 @@ components:
                   code: forbidden
                   message: You are not allowed to perform this action.
                   request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-                  doc_url: https://app.notify.lk/developers/playground
+                  doc_url: https://developer.notify.lk/v2/
     PayloadTooLarge:
       description: The request body is larger than the server accepts.
       headers:
@@ -1898,7 +2089,7 @@ components:
               code: payload_too_large
               message: The request body is too large.
               request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-              doc_url: https://app.notify.lk/developers/playground
+              doc_url: https://developer.notify.lk/v2/
     TooManyRequests:
       description: |
         A rate limit was exceeded: the account's limit for this operation's
@@ -1934,7 +2125,7 @@ components:
               code: rate_limited
               message: Too many requests. Please slow down and retry.
               request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-              doc_url: https://app.notify.lk/developers/playground
+              doc_url: https://developer.notify.lk/v2/
     ServerError:
       description: An unexpected error. The request may or may not have taken effect; quote the `X-Request-Id` to support.
       headers:
@@ -1957,7 +2148,7 @@ components:
               code: server_error
               message: An unexpected error occurred. Please try again or contact support.
               request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-              doc_url: https://app.notify.lk/developers/playground
+              doc_url: https://developer.notify.lk/v2/
     BulkUnprocessableEntity:
       description: |
         The structure of the bulk request is invalid, so nothing was sent:
@@ -1983,7 +2174,7 @@ components:
                   code: validation_failed
                   message: The messages.1 item must be an object.
                   request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-                  doc_url: https://app.notify.lk/developers/playground
+                  doc_url: https://developer.notify.lk/v2/
                   fields:
                     messages.1:
                       - The messages.1 item must be an object.
@@ -1993,7 +2184,7 @@ components:
                   code: validation_failed
                   message: The total recipient count across all messages must not exceed 1000 per request. Please split into multiple requests.
                   request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-                  doc_url: https://app.notify.lk/developers/playground
+                  doc_url: https://developer.notify.lk/v2/
                   fields:
                     messages:
                       - The total recipient count across all messages must not exceed 1000 per request. Please split into multiple requests.
@@ -2018,7 +2209,7 @@ components:
                   code: idempotency_key_in_progress
                   message: A request with this Idempotency-Key is still being processed. Retry once it has completed.
                   request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-                  doc_url: https://app.notify.lk/developers/playground
+                  doc_url: https://developer.notify.lk/v2/
             interrupted:
               summary: The earlier request was interrupted after creating a campaign
               value:
@@ -2028,7 +2219,7 @@ components:
                   details:
                     campaign_ids: ['cmp_01JDQ3X7K9V2M8T4ZP6R0N5EWA']
                   request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-                  doc_url: https://app.notify.lk/developers/playground
+                  doc_url: https://developer.notify.lk/v2/
     CampaignNotCancellable:
       description: The campaign is not a scheduled campaign that is still waiting, so it cannot be cancelled.
       headers:
@@ -2047,7 +2238,7 @@ components:
               code: campaign_not_cancellable
               message: Only a scheduled campaign that has not started can be cancelled. This campaign is processing.
               request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-              doc_url: https://app.notify.lk/developers/playground
+              doc_url: https://developer.notify.lk/v2/
               details:
                 status: processing
     Unauthorized:
@@ -2064,7 +2255,7 @@ components:
               code: unauthenticated
               message: 'A valid API token is required. Send it as: Authorization: Bearer <token>.'
               request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-              doc_url: https://app.notify.lk/developers/playground
+              doc_url: https://developer.notify.lk/v2/
     InsufficientBalance:
       description: |
         The account balance cannot cover this request. `details.required`
@@ -2089,7 +2280,7 @@ components:
                 required: {amount: '3.00', unit: credit}
                 available: {amount: '1.00', unit: credit}
               request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-              doc_url: https://app.notify.lk/developers/playground
+              doc_url: https://developer.notify.lk/v2/
     BulkInsufficientBalance:
       description: |
         The items that pass their own checks cost more, together, than the
@@ -2122,7 +2313,7 @@ components:
                 required: {amount: '3.00', unit: credit}
                 available: {amount: '1.00', unit: credit}
               request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-              doc_url: https://app.notify.lk/developers/playground
+              doc_url: https://developer.notify.lk/v2/
     NotFound:
       description: The resource does not exist (or belongs to another account), the id in the path is malformed, or the path is unknown.
       headers:
@@ -2145,7 +2336,7 @@ components:
               code: not_found
               message: The requested resource was not found.
               request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-              doc_url: https://app.notify.lk/developers/playground
+              doc_url: https://developer.notify.lk/v2/
     MethodNotAllowed:
       description: |
         The path exists, but not for this HTTP method. Not listed on the
@@ -2171,7 +2362,7 @@ components:
               code: method_not_allowed
               message: 'This HTTP method is not supported for this endpoint. Supported methods: GET, HEAD.'
               request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-              doc_url: https://app.notify.lk/developers/playground
+              doc_url: https://developer.notify.lk/v2/
     UnprocessableEntity:
       description: |
         Validation failed, or a business rule rejected the request. `code` is
@@ -2203,7 +2394,7 @@ components:
                   code: validation_failed
                   message: The to.0 field must be a valid phone number in E.164 format (e.g. +94771234567).
                   request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-                  doc_url: https://app.notify.lk/developers/playground
+                  doc_url: https://developer.notify.lk/v2/
                   fields:
                     to.0:
                       - The to.0 field must be a valid phone number in E.164 format (e.g. +94771234567).
@@ -2213,7 +2404,7 @@ components:
                   code: unsupported_destination
                   message: Destination country US is not yet supported.
                   request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-                  doc_url: https://app.notify.lk/developers/playground
+                  doc_url: https://developer.notify.lk/v2/
                   details:
                     supported_countries: [LK]
             invalidSenderId:
@@ -2222,7 +2413,7 @@ components:
                   code: invalid_sender_id
                   message: The sender ID 'MyBrand' is not an active sender ID under your account.
                   request_id: 01a1bc72-a77a-7307-ad47-895ae96b51e4
-                  doc_url: https://app.notify.lk/developers/playground
+                  doc_url: https://developer.notify.lk/v2/
 
   schemas:
     CampaignId:
@@ -2313,7 +2504,7 @@ components:
               type: string
               format: uri
               description: Link to the API reference, where the "Errors" section lists every code.
-              example: https://app.notify.lk/developers/playground
+              example: https://developer.notify.lk/v2/
 
     CursorMeta:
       type: object

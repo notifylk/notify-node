@@ -18,6 +18,7 @@ export {
   ServerError,
   ValidationError,
 } from './core/errors';
-export type { Page, PaginatedList } from './core/pagination';
+export type { Page } from './core/pagination';
 export type { FetchLike, RequestOptions } from './core/transport';
+export type * from './resources';
 export { VERSION } from './version';

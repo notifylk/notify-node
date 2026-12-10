@@ -12,7 +12,8 @@ rm -rf .smoke
 mkdir -p .smoke/app
 pnpm pack --pack-destination .smoke >/dev/null
 tarball="$(cd .smoke && ls notifylk-*.tgz)"
-cp smoke/esm.mjs smoke/cjs.cjs .smoke/app/
+cp smoke/esm.mjs smoke/cjs.cjs smoke/types.ts smoke/tsconfig.json .smoke/app/
+tsc="$(pwd)/node_modules/.bin/tsc"
 
 cd .smoke/app
 echo '{ "name": "notifylk-smoke", "private": true }' > package.json
@@ -20,7 +21,8 @@ npm install --no-audit --no-fund --no-package-lock --loglevel=error "../${tarbal
 
 for runtime in "${@:-node}"; do
   case "$runtime" in
-    node) node esm.mjs && node cjs.cjs ;;
+    # The declarations as a consumer sees them: fails if a type-only export became a value.
+    node) node esm.mjs && node cjs.cjs && "$tsc" -p tsconfig.json && echo 'Types OK' ;;
     bun) bun esm.mjs && bun cjs.cjs ;;
     deno) deno run esm.mjs ;;
     *) echo "Unknown runtime: $runtime" >&2; exit 1 ;;

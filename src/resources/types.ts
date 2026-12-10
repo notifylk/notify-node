@@ -26,7 +26,7 @@ export interface WithRequestId {
   requestId: string | null;
 }
 
-/** A date-time the SDK sends as an ISO 8601 string. A `Date` is sent in UTC (`toISOString()`). */
+/** A date-time the SDK sends as an ISO 8601 string. A `Date` is sent in UTC (`toISOString()`); an invalid `Date` throws a `TypeError`. */
 export type DateInput = string | Date;
 
 // Enums. The spec may add values within v2, so each also accepts any other string.

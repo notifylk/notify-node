@@ -1,17 +1,28 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
-import type {
-  Account,
-  Campaign,
-  Contact,
-  Message,
-  Notify,
-  PaginatedList,
-  RequestOptions,
-  SendBulkParams,
-  SendMessageParams,
+import {
+  type Account,
+  type Campaign,
+  ConnectionError,
+  type Contact,
+  type Message,
+  type Notify,
+  type NotifyError,
+  type PaginatedList,
+  type RequestOptions,
+  type SendBulkParams,
+  type SendMessageParams,
+  ServerError,
 } from '../src';
 import type { components } from '../src/generated/openapi';
-import { client, json, mockFetch, REQUEST_ID, type RecordedCall } from './helpers';
+import {
+  apiError,
+  client,
+  json,
+  mockFetch,
+  networkError,
+  REQUEST_ID,
+  type RecordedCall,
+} from './helpers';
 import { example, operations, type SpecOperation } from './spec';
 
 const BASE = 'https://api.notify.lk/v2';
@@ -263,6 +274,155 @@ describe('messages.send', () => {
     expect(JSON.parse(only(calls).body ?? 'null').schedule_at).toBe('2026-07-10T03:30:00.000Z');
     expect(result).toEqual({ results: [], requestId: REQUEST_ID });
   });
+
+  it('converts a Date inside a bulk item too', async () => {
+    const { fetch, calls } = mockFetch(json(200, { data: { results: [] } }));
+    const { notify } = client(fetch);
+    const item = { from: 'MyBrand', to: '+94771234567', body: 'Hello!' };
+
+    await notify.messages.sendBulk({
+      messages: [item, { ...item, sent_after: new Date('2026-07-10T03:30:00Z') } as typeof item],
+    });
+
+    expect(JSON.parse(only(calls).body ?? 'null').messages[1].sent_after).toBe(
+      '2026-07-10T03:30:00.000Z',
+    );
+  });
+
+  // JSON.stringify turns an invalid Date into `null`, and `schedule_at: null` sends at once.
+  it.each([
+    [
+      'send',
+      'schedule_at',
+      (notify: Notify) =>
+        notify.messages.send({
+          from: 'MyBrand',
+          to: '+94771234567',
+          body: 'Hello!',
+          schedule_at: new Date('not a date'),
+        }),
+    ],
+    [
+      'sendBulk',
+      'schedule_at',
+      (notify: Notify) =>
+        notify.messages.sendBulk({
+          schedule_at: new Date(Number.NaN),
+          messages: [{ from: 'MyBrand', to: '+94771234567', body: 'Hello!' }],
+        }),
+    ],
+    [
+      'a sendBulk item',
+      'messages[0].schedule_at',
+      (notify: Notify) =>
+        notify.messages.sendBulk({
+          messages: [
+            {
+              from: 'MyBrand',
+              to: '+94771234567',
+              body: 'Hello!',
+              schedule_at: new Date('2026-13-45'),
+            } as SendBulkParams['messages'][number],
+          ],
+        }),
+    ],
+  ])('refuses an invalid Date on %s without a request', async (_label, field, call) => {
+    const { fetch, calls } = mockFetch();
+    const { notify } = client(fetch);
+
+    const error = await call(notify).catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect((error as TypeError).message).toBe(`notifylk: \`${field}\` is an invalid Date.`);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('reuses one Idempotency-Key across retries and reports it on failure', async () => {
+    const { fetch, calls } = mockFetch(
+      apiError(503, 'service_unavailable'),
+      apiError(409, 'idempotency_key_in_progress'),
+      apiError(503, 'service_unavailable'),
+    );
+    const { notify } = client(fetch);
+
+    const error = await notify.messages
+      .send({ from: 'MyBrand', to: '+94771234567', body: 'Hello!' })
+      .catch((reason: unknown) => reason);
+
+    const keys = calls.map((call) => call.headers.get('idempotency-key'));
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(1);
+    expect(keys[0]).toMatch(UUID_V4);
+    expect(error).toBeInstanceOf(ServerError);
+    expect((error as NotifyError).idempotencyKey).toBe(keys[0]);
+  });
+
+  it("reports the caller's Idempotency-Key when a bulk send fails", async () => {
+    const { fetch, calls } = mockFetch(networkError(), networkError(), networkError());
+    const { notify } = client(fetch);
+
+    const error = await notify.messages
+      .sendBulk(
+        { messages: [{ from: 'MyBrand', to: '+94771234567', body: 'Hello!' }] },
+        { idempotencyKey: 'bulk-42' },
+      )
+      .catch((reason: unknown) => reason);
+
+    expect(calls.map((call) => call.headers.get('idempotency-key'))).toEqual([
+      'bulk-42',
+      'bulk-42',
+      'bulk-42',
+    ]);
+    expect(error).toBeInstanceOf(ConnectionError);
+    expect((error as NotifyError).idempotencyKey).toBe('bulk-42');
+  });
+
+  it('returns accepted and failed bulk items side by side', async () => {
+    const campaign = example({ $ref: '#/components/schemas/Campaign' });
+    const summary = example({ $ref: '#/components/schemas/MessageSummary' });
+    const failedExample = example({ $ref: '#/components/schemas/BulkItemResult' }) as object;
+    const results = [
+      { index: 0, status: 'accepted', campaign, messages: [summary] },
+      failedExample,
+      {
+        index: 2,
+        status: 'failed',
+        error: {
+          code: 'validation_failed',
+          message: 'The to.1 field must be a valid E.164 number.',
+          fields: { 'to.1': ['The to.1 field must be a valid E.164 number.'] },
+        },
+      },
+      {
+        index: 3,
+        status: 'failed',
+        error: {
+          code: 'unsupported_destination',
+          message: 'Unsupported destination.',
+          details: { supported_countries: ['LK'] },
+        },
+      },
+    ];
+    const { fetch } = mockFetch(json(200, { data: { results } }));
+    const { notify } = client(fetch);
+    const item = { from: 'MyBrand', to: '+94771234567', body: 'Hello!' };
+
+    const result = await notify.messages.sendBulk({ messages: [item, item, item, item] });
+
+    expect(result).toEqual({ results, requestId: REQUEST_ID });
+    expect(result.results.map((entry) => entry.status)).toEqual([
+      'accepted',
+      'failed',
+      'failed',
+      'failed',
+    ]);
+    expect(result.results[0]?.campaign).toEqual(campaign);
+    expect(result.results[1]?.error?.code).toBe('invalid_sender_id');
+    expect(result.results[2]?.error?.fields).toEqual({
+      'to.1': ['The to.1 field must be a valid E.164 number.'],
+    });
+    expect(result.results[3]?.error?.details).toEqual({ supported_countries: ['LK'] });
+  });
 });
 
 describe('list filters', () => {
@@ -282,6 +442,16 @@ describe('list filters', () => {
     expect(only(calls).url).toBe(
       `${BASE}/messages?from_date=2026-07-09T18%3A30%3A00.000Z&to_date=2026-07-11&status=delivered`,
     );
+  });
+
+  it('refuses an invalid Date filter when list() is called', () => {
+    const { fetch, calls } = mockFetch();
+    const { notify } = client(fetch);
+
+    expect(() => notify.campaigns.list({ from_date: new Date('nope') })).toThrow(
+      new TypeError('notifylk: `from_date` is an invalid Date.'),
+    );
+    expect(calls).toHaveLength(0);
   });
 
   it('keeps the filters while following the next pages', async () => {

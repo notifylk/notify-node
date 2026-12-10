@@ -1,5 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
+  type Amount,
+  type BalanceLow,
+  type Message,
   type MessageWebhookEvent,
   verifyWebhook,
   type WebhookEvent,
@@ -594,6 +597,20 @@ describe('events', () => {
       }
     };
     expect(handle).toBeTypeOf('function');
+  });
+
+  it('types event data with the open resource types, so new enum values compile', () => {
+    expectTypeOf<MessageWebhookEvent['data']>().toEqualTypeOf<Message>();
+    expectTypeOf<BalanceLow['balance']>().toEqualTypeOf<Amount>();
+
+    const threshold: BalanceLow['threshold'] = 'a_future_threshold';
+    const status: Message['status'] = 'a_future_status';
+    expect([threshold, status]).toHaveLength(2);
+
+    // The event types themselves stay closed, so a switch on `type` narrows.
+    // @ts-expect-error not a known event type
+    const type: WebhookEvent['type'] = 'a.future.type';
+    expect(type).toBeDefined();
   });
 });
 

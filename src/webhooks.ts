@@ -1,13 +1,41 @@
 import type { components } from './generated/openapi';
+import type { Open } from './resources/open';
+import type { Amount, Message } from './resources/types';
 
 type Schemas = components['schemas'];
 
+/**
+ * The fields every event has, from the spec, with `type` kept as its literals so that
+ * `switch (event.type)` narrows `data`.
+ */
+type EventFields<
+  Name extends 'MessageWebhookEvent' | 'BalanceLowWebhookEvent' | 'TestWebhookEvent',
+> = Pick<Schemas[Name], 'id' | 'type' | 'created_at'>;
+
 /** `message.delivered`, `message.undelivered` or `message.failed`: `data` is the message. */
-export type MessageWebhookEvent = Schemas['MessageWebhookEvent'];
+export interface MessageWebhookEvent extends EventFields<'MessageWebhookEvent'> {
+  /**
+   * The message as `messages.get()` returns it. `status` and `error` always match `type`, even
+   * if the message has moved on since; the other fields describe it when the request was built.
+   */
+  data: Message;
+}
+
+/** The `data` of a `balance.low` event. */
+export interface BalanceLow extends Open<Omit<Schemas['BalanceLow'], 'balance'>> {
+  /** The credits available to send with when the threshold tripped. */
+  balance: Amount;
+}
+
 /** `balance.low`: `data` has the balance and the threshold that tripped. */
-export type BalanceLowWebhookEvent = Schemas['BalanceLowWebhookEvent'];
+export interface BalanceLowWebhookEvent extends EventFields<'BalanceLowWebhookEvent'> {
+  data: BalanceLow;
+}
+
 /** `webhook.test`, sent from Settings → Webhooks. `data` carries nothing you need to read. */
-export type TestWebhookEvent = Schemas['TestWebhookEvent'];
+export interface TestWebhookEvent extends EventFields<'TestWebhookEvent'> {
+  data: Record<string, unknown>;
+}
 
 /**
  * One webhook event. Branch on `type`.
@@ -17,7 +45,7 @@ export type TestWebhookEvent = Schemas['TestWebhookEvent'];
  * type you don't know and ignore it (a `default:` branch that does nothing). Never throw on
  * one, or the whole batch is sent again.
  */
-export type WebhookEvent = Schemas['WebhookEvent'];
+export type WebhookEvent = MessageWebhookEvent | BalanceLowWebhookEvent | TestWebhookEvent;
 
 /** The request headers: a `Headers` object, or a plain object such as Node's `req.headers`. */
 export type WebhookHeaders =

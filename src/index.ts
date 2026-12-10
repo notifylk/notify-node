@@ -23,6 +23,7 @@ export type { FetchLike, RequestOptions } from './core/transport';
 export type * from './resources';
 export { VERSION } from './version';
 export {
+  type BalanceLow,
   type BalanceLowWebhookEvent,
   DEFAULT_WEBHOOK_TOLERANCE,
   type MessageWebhookEvent,

@@ -202,6 +202,29 @@ describe('body as a string or bytes', () => {
     expect(events).toEqual(JSON.parse(SHARED_NON_ASCII.body).events);
   });
 
+  it('verifies bytes from another realm, which fail instanceof', async () => {
+    at(SHARED_NON_ASCII);
+    const vmModule = 'node:vm';
+    const { runInNewContext } = (await import(/* @vite-ignore */ vmModule)) as {
+      runInNewContext: (code: string, context: object) => unknown;
+    };
+    const foreign = runInNewContext(
+      'const view = new Uint8Array(source.length); view.set(source); ({ buffer: view.buffer, view })',
+      { source: Array.from(bytes) },
+    ) as { buffer: ArrayBuffer; view: Uint8Array };
+    expect(foreign.buffer instanceof ArrayBuffer).toBe(false);
+    expect(foreign.view instanceof Uint8Array).toBe(false);
+
+    for (const body of [foreign.buffer, foreign.view]) {
+      const events = await verifyWebhook({
+        body,
+        headers: headersOf(SHARED_NON_ASCII),
+        secret: SHARED_NON_ASCII.secret,
+      });
+      expect(events).toEqual(JSON.parse(SHARED_NON_ASCII.body).events);
+    }
+  });
+
   it('rejects an already-parsed body with an error that explains the raw body', async () => {
     at(PHP_BATCH);
 
@@ -446,6 +469,33 @@ describe('headers', () => {
         secret: PHP_BATCH.secret,
       }),
     );
+  });
+
+  it('reads repeated webhook-signature headers, which Headers joins with ", "', async () => {
+    at(PHP_BATCH);
+    const other = await sign(
+      'whsec_dGhlIG90aGVyIGtleQ==',
+      PHP_BATCH.id,
+      PHP_BATCH.timestamp,
+      PHP_BATCH.body,
+    );
+
+    for (const [first, second] of [
+      [PHP_BATCH.signature, other],
+      [other, PHP_BATCH.signature],
+    ]) {
+      const headers = new Headers(headersOf(PHP_BATCH, { 'webhook-signature': first as string }));
+      headers.append('webhook-signature', second as string);
+      expect(headers.get('webhook-signature')).toBe(`${first}, ${second}`);
+
+      const events = await verifyWebhook({
+        body: PHP_BATCH.body,
+        headers,
+        secret: PHP_BATCH.secret,
+      });
+
+      expect(events).toHaveLength(2);
+    }
   });
 
   it('reads a Headers object', async () => {

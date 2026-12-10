@@ -117,11 +117,13 @@ export async function verifyWebhook(options: VerifyWebhookOptions): Promise<Webh
   // Every entry is compared, with no early exit, so the time taken does not reveal which
   // entry matched or how much of it.
   let matched = false;
+  // Entries are separated by spaces. A `Headers` object joins repeated headers with ", ",
+  // so a trailing comma is a separator too (base64 never contains one).
   for (const entry of signatureHeader.split(/\s+/)) {
     if (!entry.startsWith(SIGNATURE_VERSION)) {
       continue;
     }
-    const signature = decodeBase64(entry.slice(SIGNATURE_VERSION.length));
+    const signature = decodeBase64(entry.slice(SIGNATURE_VERSION.length).replace(/,+$/, ''));
     if (signature !== null && constantTimeEqual(signature, expected)) {
       matched = true;
     }
@@ -152,8 +154,13 @@ function rawBodyBytes(body: unknown): Uint8Array {
   if (body instanceof Uint8Array) {
     return body;
   }
-  if (body instanceof ArrayBuffer) {
-    return new Uint8Array(body);
+  // The tag check also accepts an ArrayBuffer from another realm (a vm context, an iframe),
+  // which fails `instanceof`. `ArrayBuffer.isView` works across realms already.
+  if (
+    body instanceof ArrayBuffer ||
+    Object.prototype.toString.call(body) === '[object ArrayBuffer]'
+  ) {
+    return new Uint8Array(body as ArrayBuffer);
   }
   if (ArrayBuffer.isView(body)) {
     return new Uint8Array(body.buffer, body.byteOffset, body.byteLength);

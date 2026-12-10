@@ -109,6 +109,15 @@ export interface SendBulkResult extends WithRequestId {
 /** A single resource with the `requestId` of the response, e.g. `Result<Message>`. */
 export type Result<T> = T & WithRequestId;
 
+/** The result of `contacts.create()`: the contact, and whether it was created or updated. */
+export interface CreateContactResult extends Contact, WithRequestId {
+  /**
+   * `true` when the API created the contact (`201`), `false` when the number was already
+   * known and that contact was updated, restored or unhidden (`200`).
+   */
+  created: boolean;
+}
+
 /** The result of a delete: the API answers `204` with no body. */
 export interface DeleteResult extends WithRequestId {}
 

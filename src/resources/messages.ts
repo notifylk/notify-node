@@ -22,9 +22,11 @@ export class Messages {
    *
    * The SDK sends an `Idempotency-Key` (a new UUID per call unless you pass `idempotencyKey`)
    * and reuses it on every retry, so a retried send is never sent or billed twice. If the send
-   * fails after its retries, the error's `idempotencyKey` holds the key to resend with. If you
-   * may abort the call (`signal`), pass your own `idempotencyKey`: an abort rejects with the
-   * signal's reason, which does not carry the key. With `schedule_at` (a string or a valid
+   * fails after its retries, the error's `idempotencyKey` holds the key it used: resend with it
+   * after a `ConnectionError` or a `503`, but not after a `500`, which the API replays to the
+   * key for 24 hours (see `NotifyError.idempotencyKey`). If you may abort the call (`signal`),
+   * pass your own `idempotencyKey`: an abort rejects with the signal's reason, which does not
+   * carry the key. With `schedule_at` (a string or a valid
    * `Date`), the campaign is `scheduled` and `messages` is empty until it fires.
    *
    * `POST /messages` (`sendMessage`).

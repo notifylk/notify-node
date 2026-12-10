@@ -202,6 +202,12 @@ describe.each(clientOperations.map((operation) => [operation.operationId, operat
         });
       } else if (body === undefined) {
         expect(result).toEqual({ requestId: REQUEST_ID });
+      } else if (operation.operationId === 'createContact') {
+        expect(result).toEqual({
+          ...envelope.data,
+          requestId: REQUEST_ID,
+          created: operation.success.status === 201,
+        });
       } else {
         expect(result).toEqual({ ...envelope.data, requestId: REQUEST_ID });
       }
@@ -422,6 +428,24 @@ describe('messages.send', () => {
       'to.1': ['The to.1 field must be a valid E.164 number.'],
     });
     expect(result.results[3]?.error?.details).toEqual({ supported_countries: ['LK'] });
+  });
+});
+
+const createContact = operations.find((operation) => operation.operationId === 'createContact');
+
+describe('contacts.create', () => {
+  it.each([
+    [201, true],
+    [200, false],
+  ])('answered %i, reports created: %s', async (status, created) => {
+    const contact = example(createContact?.success.schema) as { data: Contact };
+    const { fetch } = mockFetch(json(status, contact));
+    const { notify } = client(fetch);
+
+    const result = await notify.contacts.create({ phone_number: '+94771234567' });
+
+    expect(result).toEqual({ ...contact.data, requestId: REQUEST_ID, created });
+    expectTypeOf(result.created).toEqualTypeOf<boolean>();
   });
 });
 

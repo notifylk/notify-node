@@ -115,7 +115,7 @@ page.data; // the contacts on this page
 page.hasMore; // whether another page follows
 page.nextCursor; // pass it as `cursor` to get the next page; null on the last page
 
-if (page.hasMore) {
+if (page.nextCursor !== null) {
   const next = await notify.contacts.list({ per_page: 100, cursor: page.nextCursor }).firstPage();
 }
 ```
@@ -232,7 +232,9 @@ throw a `TypeError` or `Error` instead, so they show up as server errors.
 **Pass the raw body.** The signature covers the exact bytes we sent. If a JSON body parser
 runs first and you pass the parsed object, or re-encode it with `JSON.stringify`, the
 signature no longer matches. `verifyWebhook` rejects an object with an error saying so. Here
-is how to get the raw body in common frameworks.
+is how to get the raw body in common frameworks. Prefer bytes where you can: a string from
+`request.text()` works for our bodies, but decoding drops a byte-order mark and replaces
+invalid UTF-8, while `request.arrayBuffer()` keeps the bytes exactly.
 
 ### Express
 
@@ -306,7 +308,7 @@ import { verifyWebhook, WebhookVerificationError } from 'notifylk';
 export async function POST(request: Request) {
   try {
     const events = await verifyWebhook({
-      body: await request.text(), // not request.json()
+      body: await request.arrayBuffer(), // the exact bytes; not request.json()
       headers: request.headers,
       secret: process.env.NOTIFY_WEBHOOK_SECRET!,
     });
@@ -336,7 +338,7 @@ const app = new Hono<{ Bindings: { NOTIFY_WEBHOOK_SECRET: string } }>();
 app.post('/webhooks/notify', async (c) => {
   try {
     const events = await verifyWebhook({
-      body: await c.req.text(), // not c.req.json()
+      body: await c.req.arrayBuffer(), // the exact bytes; not c.req.json()
       headers: c.req.raw.headers,
       secret: c.env.NOTIFY_WEBHOOK_SECRET,
     });
@@ -454,9 +456,11 @@ SPEC_URL=https://api.notify.lk/v2/openapi.json pnpm check:types
 ### Releasing
 
 `.github/workflows/publish.yml` publishes to npm with provenance when a version tag (`v*`) is
-pushed or a GitHub release is published. It fails unless the tag is `v` followed by the
-`package.json` version, runs the checks and tests, and publishes prereleases
-(`1.0.0-beta.N`) on the `beta` dist-tag and other versions on `latest`.
+pushed; publish the GitHub release from that tag. A first job fails unless the tagged commit
+is on `main` and the tag is `v` followed by the `package.json` version, then runs the checks
+and tests and packs the tarball. A second job, in the `npm` environment (which requires a
+reviewer's approval), publishes that tarball: prereleases (`1.0.0-beta.N`) on the `beta`
+dist-tag, other versions on `latest`.
 
 ## License
 

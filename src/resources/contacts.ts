@@ -1,10 +1,11 @@
 import { PaginatedList as List } from '../core/pagination';
 import type { RequestOptions, Transport } from '../core/transport';
 import type { PaginatedList } from './index';
-import { query, segment, single } from './shared';
+import { body, query, segment, single } from './shared';
 import type {
   Contact,
   CreateContactParams,
+  CreateContactResult,
   DeleteResult,
   ListContactsParams,
   Result,
@@ -36,16 +37,24 @@ export class Contacts {
    *
    * Contacts are unique per phone number: a known number updates that contact (restoring it
    * if it was deleted), changing only the fields you send. Pass `group_id` to add the contact
-   * to a group.
+   * to a group. `created` tells the two apart: `true` for a new contact (`201`), `false` for
+   * an updated one (`200`).
    *
    * `POST /contacts` (`createContact`).
    */
-  async create(params: CreateContactParams, options?: RequestOptions): Promise<Result<Contact>> {
-    return single<Contact>(
-      this.transport,
-      { method: 'POST', path: '/contacts', body: params },
+  async create(
+    params: CreateContactParams,
+    options?: RequestOptions,
+  ): Promise<CreateContactResult> {
+    const response = await this.transport.request<{ data: Contact } | undefined>(
+      { method: 'POST', path: '/contacts', body: body(params) },
       options,
     );
+    return {
+      ...(response.data?.data as Contact),
+      requestId: response.requestId,
+      created: response.status === 201,
+    };
   }
 
   /**

@@ -25,7 +25,7 @@ Create an API v2 token in the dashboard under Settings → API Keys → "API v2 
 ```ts
 import { Notify } from 'notifylk';
 
-const notify = new Notify({ token: process.env.NOTIFY_TOKEN! });
+const notify = new Notify({ token: process.env.NOTIFY_API_TOKEN! });
 ```
 
 | Option       | Default                    | What it does                                                |

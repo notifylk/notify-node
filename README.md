@@ -1,11 +1,26 @@
 # notifylk
 
-Official Node.js / TypeScript SDK for the Notify.lk API v2. Work in progress: not published
-to npm yet.
+The official Node.js / TypeScript SDK for the [Notify.lk](https://notify.lk) SMS API v2.
 
-It runs on Node 18+, Bun, Deno, edge runtimes (Cloudflare Workers, Vercel Edge) and in
-browsers, using the built-in `fetch` and no runtime dependencies. It ships ESM and CommonJS
-builds with types.
+- Runs on Node 18+, Bun, Deno and edge runtimes (Cloudflare Workers, Vercel Edge), using the
+  built-in `fetch`. No runtime dependencies.
+- ESM and CommonJS builds, with types generated from the API spec.
+- Safe retries, automatic idempotency keys on sends, auto-pagination and webhook verification
+  built in.
+
+## Install
+
+```sh
+npm i notifylk
+```
+
+> **Beta.** API v2 is in public beta. Until it leaves beta, the SDK is released as
+> `1.0.0-beta.N` on the `beta` dist-tag, so install it with `npm i notifylk@beta`. The API
+> promises additive changes only during the beta; the SDK follows semver from `1.0.0`.
+
+## Create a client
+
+Create an API v2 token in the dashboard under Settings → API Keys → "API v2 Access Tokens".
 
 ```ts
 import { Notify } from 'notifylk';
@@ -13,8 +28,399 @@ import { Notify } from 'notifylk';
 const notify = new Notify({ token: process.env.NOTIFY_TOKEN! });
 ```
 
-Install, sending, pagination, errors, retries and webhooks will be documented here before the
-first release.
+| Option       | Default                    | What it does                                                |
+| ------------ | -------------------------- | ----------------------------------------------------------- |
+| `token`      | required                   | Sent as `Authorization: Bearer <token>`.                    |
+| `baseUrl`    | `https://api.notify.lk/v2` | The API to call.                                            |
+| `timeout`    | `30000`                    | Milliseconds each attempt may take before it is abandoned.  |
+| `maxRetries` | `2`                        | How many times a failed call is retried, when that is safe. |
+| `fetch`      | the global `fetch`         | A custom `fetch`, e.g. for a proxy or for tests.            |
+
+CommonJS works too: `const { Notify } = require('notifylk');`.
+
+Keep the token on your server. Don't ship it to a browser.
+
+<!--
+  The resource examples below (from "Send a message" to "Per-call options") use the method
+  names planned in notifylk/notify-new-laravel-app#656: notify.messages.send / sendBulk /
+  list / get, notify.campaigns.list / get / cancel, notify.contacts.*, notify.groups.*,
+  notify.account.get, with per-call options as the last argument. Keep them in step with the
+  resources when names or result shapes change.
+-->
+
+## Send a message
+
+```ts
+const result = await notify.messages.send({
+  from: 'MyBrand', // an approved sender ID on your account
+  to: '+94771234567', // or a list of up to 1000 numbers
+  body: 'Your order has shipped.',
+  client_ref: 'order-1234', // optional: your own reference, filterable later
+});
+
+console.log(result.campaign.id); // cmp_…
+```
+
+## Send in bulk
+
+Up to 100 different messages, and 1000 recipients in total, in one request:
+
+```ts
+const result = await notify.messages.sendBulk({
+  messages: [
+    { from: 'MyBrand', to: '+94771234567', body: 'Hi Amal, your table is ready.' },
+    { from: 'MyBrand', to: ['+94712345678', '+94761234567'], body: 'Doors open at 7.' },
+  ],
+});
+```
+
+Each item is accepted or fails on its own: check each item's `status` in the result.
+
+## Schedule a send
+
+Pass `schedule_at`, an ISO 8601 date-time with an explicit offset. Nothing is sent or billed
+until the schedule fires.
+
+```ts
+const result = await notify.messages.send({
+  from: 'MyBrand',
+  to: '+94771234567',
+  body: 'Reminder: your appointment is tomorrow at 10:00.',
+  schedule_at: '2026-07-10T15:00:00+05:30',
+});
+
+// Changed your mind? Cancel the campaign before it fires.
+await notify.campaigns.cancel(result.campaign.id);
+```
+
+`sendBulk` takes `schedule_at` too, for the whole batch.
+
+## Pagination
+
+Every `list` method returns a list you can iterate with `for await`. It fetches each next
+page only when you reach it, following `links.next`:
+
+```ts
+for await (const message of notify.messages.list({ status: 'delivered' })) {
+  console.log(message.id, message.to);
+}
+```
+
+`.firstPage()` fetches one page, for when you show a page at a time or continue later:
+
+```ts
+const page = await notify.contacts.list({ per_page: 100 }).firstPage();
+
+page.data; // the contacts on this page
+page.hasMore; // whether another page follows
+page.nextCursor; // pass it as `cursor` to get the next page; null on the last page
+
+if (page.hasMore) {
+  const next = await notify.contacts.list({ per_page: 100, cursor: page.nextCursor }).firstPage();
+}
+```
+
+`.pages()` iterates page by page: `for await (const page of notify.contacts.list().pages())`.
+
+## Errors
+
+Every error from an API call is a `NotifyError`, or a subclass for its family:
+
+| Class                      | When                                                                    | Extra        |
+| -------------------------- | ----------------------------------------------------------------------- | ------------ |
+| `AuthenticationError`      | `401`: a missing, invalid, expired or revoked token                     |              |
+| `PermissionError`          | `403`: account inactive, API v2 not enabled, or the token lacks a scope |              |
+| `NotFoundError`            | `404`: an unknown resource                                              |              |
+| `ValidationError`          | `422`: validation or a business rule (e.g. `invalid_sender_id`)         | `fields`     |
+| `InsufficientBalanceError` | `402`: not enough credits (`details.required`, `details.available`)     |              |
+| `RateLimitError`           | `429`, after the retries ran out                                        | `retryAfter` |
+| `IdempotencyError`         | an `Idempotency-Key` problem, e.g. `idempotency_key_reused`             |              |
+| `ServerError`              | `5xx`, after the retries ran out                                        |              |
+| `ConnectionError`          | no response: a network error or a timeout                               | `timedOut`   |
+
+Each has `code` (the API's error code, e.g. `validation_failed`), `status`, `details`,
+`requestId` (quote it to support) and `docUrl`.
+
+```ts
+import { InsufficientBalanceError, NotifyError, ValidationError } from 'notifylk';
+
+try {
+  await notify.messages.send({ from: 'MyBrand', to: '+94771234567', body: 'Hello!' });
+} catch (error) {
+  if (error instanceof ValidationError) {
+    console.error(error.code, error.fields); // { 'to.0': ['The to.0 field must be ...'] }
+  } else if (error instanceof InsufficientBalanceError) {
+    console.error('Top up:', error.details);
+  } else if (error instanceof NotifyError) {
+    console.error(error.status, error.code, error.message, error.requestId);
+  } else {
+    throw error;
+  }
+}
+```
+
+The API may add error codes. Branch on the codes you know and fall back to the class or
+`status`.
+
+## Retries and idempotency
+
+You don't need to write retry logic. The SDK retries with exponential backoff and jitter
+(from 0.5 s, capped at 8 s), and honours `Retry-After`:
+
+- every request: network errors, timeouts, `429` and `503`;
+- sends: also `409 idempotency_key_in_progress`;
+- reads (`GET`): also any other `5xx`.
+
+It never retries any other `4xx`, or a send's `500`. By default a call is retried twice
+(three attempts); set `maxRetries` on the client or per call.
+
+**Sends are idempotent automatically.** `messages.send` and `messages.sendBulk` get an
+`Idempotency-Key` (a UUID v4) for each call, and every retry of that call reuses it, so a
+retry never sends the message twice. To make your _own_ retries safe too, such as a job that
+may run again after a crash, pass a key that identifies the send (keys last 24 hours):
+
+```ts
+await notify.messages.send(
+  { from: 'MyBrand', to: '+94771234567', body: 'Your code is 123456.' },
+  { idempotencyKey: `otp-${user.id}-${attempt.id}` },
+);
+```
+
+## Per-call options
+
+Every method takes an options object as its last argument:
+
+| Option           | What it does                                                                                                           |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `signal`         | An `AbortSignal`. Aborting cancels the call, including a wait between retries, and rejects with the signal's `reason`. |
+| `timeout`        | Milliseconds each attempt may take. Overrides the client's `timeout`.                                                  |
+| `maxRetries`     | Overrides the client's `maxRetries`.                                                                                   |
+| `idempotencyKey` | The `Idempotency-Key` of a send. Ignored by other methods.                                                             |
+
+```ts
+const controller = new AbortController();
+setTimeout(() => controller.abort(), 5_000);
+
+const account = await notify.account.get({ signal: controller.signal, maxRetries: 0 });
+```
+
+## Webhooks
+
+Notify.lk can POST events to your server instead of you polling: delivery reports
+(`message.delivered`, `message.undelivered`, `message.failed`), `balance.low` and
+`webhook.test`. Register the URL under Settings → Webhooks, where you also find the
+endpoint's signing secret (`whsec_…`).
+
+`verifyWebhook` checks the request's signature and age and returns its events:
+
+```ts
+import { verifyWebhook, WebhookVerificationError } from 'notifylk';
+
+const events = await verifyWebhook({
+  body, // the RAW request body: a string, Buffer, Uint8Array or ArrayBuffer
+  headers, // a Headers object, or a plain object such as Node's req.headers
+  secret: process.env.NOTIFY_WEBHOOK_SECRET!,
+});
+```
+
+It throws `WebhookVerificationError` when the request is not genuine or not fresh: a missing
+`webhook-*` header, a timestamp more than 5 minutes away from your clock (in either
+direction; change it with `tolerance`, in seconds), or no matching signature. Answer those
+with `400`. Mistakes in your own setup (a parsed body, a malformed secret, no Web Crypto)
+throw a `TypeError` or `Error` instead, so they show up as server errors.
+
+**Pass the raw body.** The signature covers the exact bytes we sent. If a JSON body parser
+runs first and you pass the parsed object, or re-encode it with `JSON.stringify`, the
+signature no longer matches. `verifyWebhook` rejects an object with an error saying so. Here
+is how to get the raw body in common frameworks.
+
+### Express
+
+```ts
+import express from 'express';
+import { verifyWebhook, WebhookVerificationError } from 'notifylk';
+
+const app = express();
+
+// express.raw on this route only, so req.body is a Buffer. Register the route before any
+// app-wide express.json(), or exclude its path from it.
+app.post('/webhooks/notify', express.raw({ type: 'application/json' }), async (req, res, next) => {
+  try {
+    const events = await verifyWebhook({
+      body: req.body,
+      headers: req.headers,
+      secret: process.env.NOTIFY_WEBHOOK_SECRET!,
+    });
+    await enqueue(events); // store them; do the slow work after responding
+    res.sendStatus(204);
+  } catch (error) {
+    if (error instanceof WebhookVerificationError) {
+      res.status(400).send(error.message);
+    } else {
+      next(error);
+    }
+  }
+});
+```
+
+### Fastify
+
+```ts
+import Fastify from 'fastify';
+import { verifyWebhook, WebhookVerificationError } from 'notifylk';
+
+const fastify = Fastify();
+
+// A plugin scope with its own JSON parser that keeps the raw bytes. Routes outside it keep
+// Fastify's normal JSON parsing.
+fastify.register(async (scope) => {
+  scope.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_request, body, done) =>
+    done(null, body),
+  );
+
+  scope.post('/webhooks/notify', async (request, reply) => {
+    try {
+      const events = await verifyWebhook({
+        body: request.body as Buffer,
+        headers: request.headers,
+        secret: process.env.NOTIFY_WEBHOOK_SECRET!,
+      });
+      await enqueue(events);
+      return reply.code(204).send();
+    } catch (error) {
+      if (error instanceof WebhookVerificationError) {
+        return reply.code(400).send(error.message);
+      }
+      throw error;
+    }
+  });
+});
+```
+
+### Next.js route handlers
+
+```ts
+// app/webhooks/notify/route.ts
+import { verifyWebhook, WebhookVerificationError } from 'notifylk';
+
+export async function POST(request: Request) {
+  try {
+    const events = await verifyWebhook({
+      body: await request.text(), // not request.json()
+      headers: request.headers,
+      secret: process.env.NOTIFY_WEBHOOK_SECRET!,
+    });
+    await enqueue(events);
+    return new Response(null, { status: 204 });
+  } catch (error) {
+    if (error instanceof WebhookVerificationError) {
+      return new Response(error.message, { status: 400 });
+    }
+    throw error;
+  }
+}
+```
+
+It works the same in the Edge runtime (`export const runtime = 'edge'`).
+
+### Hono
+
+On Node, Bun, Deno and Cloudflare Workers alike:
+
+```ts
+import { Hono } from 'hono';
+import { verifyWebhook, WebhookVerificationError } from 'notifylk';
+
+const app = new Hono<{ Bindings: { NOTIFY_WEBHOOK_SECRET: string } }>();
+
+app.post('/webhooks/notify', async (c) => {
+  try {
+    const events = await verifyWebhook({
+      body: await c.req.text(), // not c.req.json()
+      headers: c.req.raw.headers,
+      secret: c.env.NOTIFY_WEBHOOK_SECRET,
+    });
+    await enqueue(events);
+    return c.body(null, 204);
+  } catch (error) {
+    if (error instanceof WebhookVerificationError) {
+      return c.text(error.message, 400);
+    }
+    throw error;
+  }
+});
+```
+
+### Batches, duplicates and event types
+
+- **Every request is a batch** of 1 to 100 events, possibly of different types. A `2xx`
+  answered within 10 seconds acknowledges all of them; after anything else, the events are
+  sent again later. Respond quickly and do slow work afterwards.
+- **Deduplicate on `events[].id`, not on `webhook-id`.** Delivery is at least once and in
+  any order: the same event can arrive again in a later request, and a retry may group events
+  differently. `webhook-id` identifies a _request_, and every retry gets a new one. (This is
+  where we differ from the Standard Webhooks specification, where `webhook-id` identifies the
+  event.)
+- **Branch on `type`, and ignore types you don't know.** New event types may be added at any
+  time. `verifyWebhook` returns them too, unchanged: acknowledge them and move on. Don't
+  throw, or the whole batch comes back.
+
+```ts
+import type { WebhookEvent } from 'notifylk';
+
+async function handle(events: WebhookEvent[]) {
+  for (const event of events) {
+    if (await alreadyProcessed(event.id)) {
+      continue; // a duplicate delivery
+    }
+    switch (event.type) {
+      case 'message.delivered':
+      case 'message.undelivered':
+      case 'message.failed':
+        await updateMessage(event.data.id, event.data.status, event.data.error);
+        break;
+      case 'balance.low':
+        await alertFinance(event.data.balance.amount); // a decimal string, e.g. '24.50'
+        break;
+      default:
+        break; // webhook.test, or a type this SDK version doesn't know yet
+    }
+    await markProcessed(event.id);
+  }
+}
+```
+
+The signatures follow [Standard Webhooks](https://www.standardwebhooks.com): the base64
+HMAC-SHA256 of `{webhook-id}.{webhook-timestamp}.{body}`, keyed with the decoded bytes of the
+`whsec_` secret. `verifyWebhook` checks every `v1,` entry of `webhook-signature` in constant
+time, so it keeps working if several signatures are sent during a secret rotation.
+
+## Supported runtimes
+
+| Runtime                                       | Support                                                  |
+| --------------------------------------------- | -------------------------------------------------------- |
+| Node 20, 22, 24 and later                     | Everything.                                              |
+| Node 18                                       | Everything; `verifyWebhook` needs Web Crypto, see below. |
+| Bun, Deno                                     | Everything.                                              |
+| Cloudflare Workers, Vercel Edge, Next.js Edge | Everything.                                              |
+| Browsers                                      | Works, but don't put an API token in a page.             |
+
+CI tests on Node 18, 20, 22 and 24, and imports the package on Bun and Deno. The SDK uses
+only web-standard APIs (`fetch`, `AbortController`, Web Crypto) and no Node-only modules.
+
+**Node 18 and webhooks.** `verifyWebhook` computes the HMAC with Web Crypto
+(`globalThis.crypto.subtle`), which Node 18 only exposes behind a flag. Without it,
+`verifyWebhook` throws an error explaining this. Either start Node with
+`node --experimental-global-webcrypto`, or install it once at startup:
+
+```js
+import { webcrypto } from 'node:crypto';
+
+globalThis.crypto ??= webcrypto;
+```
+
+Node 20 and later need neither, and the rest of the SDK works on Node 18 without them. (Node
+18 itself reached end of life in April 2025.)
 
 ## Development
 
@@ -38,9 +444,19 @@ in. Don't edit it by hand.
   `docs/api/v2/openapi.yaml` in the API repository. Update the snapshot first.
 - `pnpm check:types` fails when the file is out of date with the spec. CI runs it.
 
-For now both use the snapshot. Once the public spec is served at
-`https://api.notify.lk/v2/openapi.json`, CI checks against it instead
-(`pnpm check:types --spec https://api.notify.lk/v2/openapi.json`).
+Both read the snapshot by default. Set `SPEC_URL` (a path or a URL), or pass `--spec`, to use
+another spec, such as the public one once it is served:
+
+```sh
+SPEC_URL=https://api.notify.lk/v2/openapi.json pnpm check:types
+```
+
+### Releasing
+
+`.github/workflows/publish.yml` publishes to npm with provenance when a version tag (`v*`) is
+pushed or a GitHub release is published. It fails unless the tag is `v` followed by the
+`package.json` version, runs the checks and tests, and publishes prereleases
+(`1.0.0-beta.N`) on the `beta` dist-tag and other versions on `latest`.
 
 ## License
 

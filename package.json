@@ -1,0 +1,62 @@
+{
+  "name": "notifylk",
+  "version": "0.0.0",
+  "description": "Official Node.js / TypeScript SDK for the Notify.lk API v2",
+  "keywords": [
+    "notify.lk",
+    "notifylk",
+    "sms",
+    "api",
+    "sdk",
+    "sri lanka"
+  ],
+  "homepage": "https://github.com/notifylk/notify-node#readme",
+  "bugs": "https://github.com/notifylk/notify-node/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/notifylk/notify-node.git"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.cts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "packageManager": "pnpm@12.21.0",
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "generate": "node scripts/generate-types.mjs",
+    "check:types": "node scripts/generate-types.mjs --check",
+    "smoke": "scripts/smoke.sh"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.8",
+    "openapi-typescript": "7.13.0",
+    "tsup": "8.5.1",
+    "typescript": "5.9.3",
+    "vitest": "3.2.7"
+  }
+}

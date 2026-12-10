@@ -1,0 +1,8 @@
+saveExact: true
+
+# vitest 3 is the last major that runs on Node 18; keep vite on a major that does too.
+overrides:
+  vite: 6.4.6
+
+allowBuilds:
+  esbuild: true

@@ -99,9 +99,11 @@ export class Transport {
     const send = request.send === true;
     const url = this.buildUrl(request.path, request.query);
     const headers = this.buildHeaders(request.body !== undefined);
-    if (send) {
-      // One key per call, reused on every retry: the API then never sends or bills twice.
-      headers.set('Idempotency-Key', options.idempotencyKey ?? randomUUID());
+    // One key per call, reused on every retry: the API then never sends or bills twice. Errors
+    // carry it, so the caller can resend with the same key.
+    const idempotencyKey = send ? (options.idempotencyKey ?? randomUUID()) : undefined;
+    if (idempotencyKey !== undefined) {
+      headers.set('Idempotency-Key', idempotencyKey);
     }
     const init: RequestInit = { method: request.method, headers };
     if (request.body !== undefined) {
@@ -116,7 +118,7 @@ export class Transport {
       let response: Response;
       let data: unknown;
       try {
-        ({ response, data } = await this.attempt(url, init, timeout, signal));
+        ({ response, data } = await this.attempt(url, init, timeout, signal, idempotencyKey));
       } catch (error) {
         if (error instanceof ConnectionError && retry < maxRetries) {
           await this.sleep(retryDelay(retry, null, this.random), signal);
@@ -134,7 +136,7 @@ export class Transport {
         };
       }
 
-      const error = errorFromResponse(response.status, response.headers, data);
+      const error = errorFromResponse(response.status, response.headers, data, idempotencyKey);
       const context = { method: request.method, send };
       if (retry < maxRetries && isRetryableResponse(response.status, error.code, context)) {
         const retryAfter = parseRetryAfter(response.headers.get('retry-after'));
@@ -155,6 +157,7 @@ export class Transport {
     init: RequestInit,
     timeout: number,
     signal: AbortSignal | undefined,
+    idempotencyKey: string | undefined,
   ): Promise<{ response: Response; data: unknown }> {
     const controller = new AbortController();
     let timedOut = false;
@@ -171,7 +174,7 @@ export class Transport {
     try {
       const response = await this.fetch(url, { ...init, signal: controller.signal });
       const text = await response.text();
-      return { response, data: parseBody(text, response) };
+      return { response, data: parseBody(text, response, idempotencyKey) };
     } catch (error) {
       if (signal?.aborted) {
         throw signal.reason;
@@ -179,6 +182,7 @@ export class Transport {
       if (timedOut) {
         throw new ConnectionError(`The request timed out after ${timeout} ms.`, {
           timedOut: true,
+          idempotencyKey,
           cause: error,
         });
       }
@@ -186,7 +190,10 @@ export class Transport {
         throw error;
       }
       const reason = error instanceof Error ? error.message : String(error);
-      throw new ConnectionError(`Could not reach the Notify.lk API: ${reason}`, { cause: error });
+      throw new ConnectionError(`Could not reach the Notify.lk API: ${reason}`, {
+        idempotencyKey,
+        cause: error,
+      });
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
@@ -227,7 +234,7 @@ export class Transport {
   }
 }
 
-function parseBody(text: string, response: Response): unknown {
+function parseBody(text: string, response: Response, idempotencyKey: string | undefined): unknown {
   if (text === '') {
     return undefined;
   }
@@ -246,6 +253,7 @@ function parseBody(text: string, response: Response): unknown {
       status: response.status,
       requestId: response.headers.get('x-request-id'),
       headers: response.headers,
+      idempotencyKey,
       cause: error,
     });
   }

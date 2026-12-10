@@ -180,7 +180,7 @@ You don't need to write retry logic. The SDK retries with exponential backoff an
 - sends: also `409 idempotency_key_in_progress`;
 - reads (`GET`): also any other `5xx`.
 
-It never retries any other `4xx`, or a send's `500`. By default a call is retried twice
+It never retries any other `4xx`, or a send's other `5xx`. By default a call is retried twice
 (three attempts); set `maxRetries` on the client or per call.
 
 **Sends are idempotent automatically.** `messages.send` and `messages.sendBulk` get an
@@ -195,13 +195,38 @@ await notify.messages.send(
 );
 ```
 
-When a send still fails after its retries (a `ConnectionError`, a `409` or a `5xx`), it may
-or may not have gone out. Resend it with the key the error carries,
-`{ idempotencyKey: error.idempotencyKey }`, and the API never sends or bills it twice.
+**When a send still fails after its retries**, its error carries the key it used,
+`error.idempotencyKey`. Whether to resend with that key depends on the error:
+
+- **`ConnectionError`** (a network error or a timeout) **or `503`** (a `ServerError` with
+  `status` 503): resend later with the same key, `{ idempotencyKey: error.idempotencyKey }`. A
+  `503` sent and billed nothing, and if the lost request did go through, the API replays its
+  response instead of sending again (when that response is a `500`, see the next point).
+- **`500`, or any other `5xx`** (`ServerError`): the send may or may not have gone out, and
+  the API replays this same error to the key for its whole 24 hours, so resending with it
+  tells you nothing. Check what was actually sent, e.g. by the `client_ref` you set on the
+  send, and resend only what's missing, with a new key (a new call gets one):
+
+  ```ts
+  const sent = await notify.messages.list({ client_ref: 'order-1234' }).firstPage();
+  ```
+
+- **`409 idempotency_key_in_progress`** (`IdempotencyError`): the first request with this key
+  is still running and outlasted the SDK's retries. Resend with the same key a little later
+  to get that request's response.
+- **`409 idempotency_key_interrupted`** (`IdempotencyError`): the first request with this key
+  was interrupted on the API's side after it started, and its response was lost.
+  `error.details.campaign_ids` lists the campaigns it created (it is missing when they can't
+  be determined: check by `client_ref` instead). Check them, e.g. with
+  `notify.messages.list({ campaign_id })`, and send anything missing with a new key.
+- Any other `4xx` sent and billed nothing. Fix the request before you send it again.
+
+In a `sendBulk`, an item can fail on its own with `server_error` while the request succeeds.
+Treat it like a `500`: check by `client_ref` before you resend it, in a new request.
 
 **If you may abort a send** (with `signal`), pass your own `idempotencyKey`. An aborted call
 rejects with the signal's `reason`, which doesn't carry the generated key, so without your
-own key you can't safely resend it.
+own key you can't safely resend it. Treat an aborted send like a `ConnectionError`.
 
 ## Per-call options
 

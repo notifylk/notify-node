@@ -39,11 +39,16 @@ export class NotifyError extends Error {
   readonly headers: Headers | null;
   /**
    * The `Idempotency-Key` a send (`messages.send`, `messages.sendBulk`) used, whether the SDK
-   * generated it or you passed it; `undefined` for other operations. When a send fails after
-   * its retries (a `ConnectionError`, a `409` or a `5xx`), it may or may not have gone out:
-   * resend it with this key (the `idempotencyKey` option) so the API never sends or bills it
-   * twice. A send you abort rejects with the signal's `reason` instead, without this key: if
-   * you may abort a send, pass your own `idempotencyKey`.
+   * generated it or you passed it; `undefined` for other operations.
+   *
+   * After a `ConnectionError` or a `503`, resend with this key (the `idempotencyKey` option):
+   * the API never sends or bills it twice. After a `500` (or another `5xx`), don't: the API
+   * replays that error to the key for 24 hours. Check what was sent (e.g.
+   * `messages.list({ client_ref })`) and resend only what's missing, with a new key. After
+   * `409 idempotency_key_in_progress`, resend with this key a little later; after
+   * `409 idempotency_key_interrupted`, check the campaigns in `details.campaign_ids` and send
+   * anything missing with a new key. A send you abort rejects with the signal's `reason`
+   * instead, without this key: if you may abort a send, pass your own `idempotencyKey`.
    */
   readonly idempotencyKey?: string;
 

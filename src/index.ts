@@ -22,3 +22,14 @@ export type { Page } from './core/pagination';
 export type { FetchLike, RequestOptions } from './core/transport';
 export type * from './resources';
 export { VERSION } from './version';
+export {
+  type BalanceLowWebhookEvent,
+  DEFAULT_WEBHOOK_TOLERANCE,
+  type MessageWebhookEvent,
+  type TestWebhookEvent,
+  type VerifyWebhookOptions,
+  verifyWebhook,
+  type WebhookEvent,
+  type WebhookHeaders,
+  WebhookVerificationError,
+} from './webhooks';

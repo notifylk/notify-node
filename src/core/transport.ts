@@ -30,7 +30,7 @@ export type QueryValue = string | number | boolean | null | undefined;
 
 /** @internal One API operation, as resources describe it to the transport. */
 export interface ApiRequest {
-  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   /** A path relative to the base URL (`/contacts`), or an absolute URL under the base URL. */
   path: string;
   /** Query parameters. `null` and `undefined` values are left out. */

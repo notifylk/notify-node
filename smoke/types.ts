@@ -19,7 +19,7 @@ export const sent: Promise<SendResult> = notify.messages.send({
   from: 'MyBrand',
   to: '+94771234567',
   body: 'Hello!',
-  schedule_at: new Date(),
+  scheduled_at: new Date(),
 });
 export const message: Promise<Result<Message>> = notify.messages.get('msg_1');
 export const key: string | undefined = new NotifyError('x').idempotencyKey;

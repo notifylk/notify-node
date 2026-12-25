@@ -56,13 +56,11 @@ const sdk: Record<string, Call> = {
   createContact: (n, { body, options }) => n.contacts.create(body, options),
   getContact: (n, { id, options }) => n.contacts.get(id, options),
   updateContact: (n, { id, body, options }) => n.contacts.update(id, body, options),
-  patchContact: (n, { id, body, options }) => n.contacts.patch(id, body, options),
   deleteContact: (n, { id, options }) => n.contacts.delete(id, options),
   listGroups: (n, { query, options }) => n.groups.list(query, options),
   createGroup: (n, { body, options }) => n.groups.create(body, options),
   getGroup: (n, { id, options }) => n.groups.get(id, options),
   updateGroup: (n, { id, body, options }) => n.groups.update(id, body, options),
-  patchGroup: (n, { id, body, options }) => n.groups.patch(id, body, options),
   deleteGroup: (n, { id, options }) => n.groups.delete(id, options),
 };
 
@@ -132,7 +130,7 @@ describe('operation coverage', () => {
         .map((operation) => operation.operationId)
         .sort(),
     );
-    expect(operations).toHaveLength(21);
+    expect(operations).toHaveLength(19);
   });
 });
 
@@ -253,7 +251,7 @@ describe('messages.send', () => {
     },
   );
 
-  it('sends a Date schedule_at as ISO 8601 in UTC', async () => {
+  it('sends a Date scheduled_at as ISO 8601 in UTC', async () => {
     const { fetch, calls } = mockFetch(json(202, example(sendMessage?.success.schema)));
     const { notify } = client(fetch);
 
@@ -261,23 +259,23 @@ describe('messages.send', () => {
       from: 'MyBrand',
       to: '+94771234567',
       body: 'Hello!',
-      schedule_at: new Date('2026-07-10T09:00:00+05:30'),
+      scheduled_at: new Date('2026-07-10T09:00:00+05:30'),
     });
 
-    expect(JSON.parse(only(calls).body ?? 'null').schedule_at).toBe('2026-07-10T03:30:00.000Z');
+    expect(JSON.parse(only(calls).body ?? 'null').scheduled_at).toBe('2026-07-10T03:30:00.000Z');
   });
 
-  it('accepts a bulk send with a Date schedule_at', async () => {
+  it('accepts a bulk send with a Date scheduled_at', async () => {
     const { fetch, calls } = mockFetch(json(200, { data: { results: [] } }));
     const { notify } = client(fetch);
     const params: SendBulkParams = {
-      schedule_at: new Date('2026-07-10T03:30:00Z'),
+      scheduled_at: new Date('2026-07-10T03:30:00Z'),
       messages: [{ from: 'MyBrand', to: ['+94771234567'], body: 'Hello!' }],
     };
 
     const result = await notify.messages.sendBulk(params);
 
-    expect(JSON.parse(only(calls).body ?? 'null').schedule_at).toBe('2026-07-10T03:30:00.000Z');
+    expect(JSON.parse(only(calls).body ?? 'null').scheduled_at).toBe('2026-07-10T03:30:00.000Z');
     expect(result).toEqual({ results: [], requestId: REQUEST_ID });
   });
 
@@ -295,31 +293,31 @@ describe('messages.send', () => {
     );
   });
 
-  // JSON.stringify turns an invalid Date into `null`, and `schedule_at: null` sends at once.
+  // JSON.stringify turns an invalid Date into `null`, and `scheduled_at: null` sends at once.
   it.each([
     [
       'send',
-      'schedule_at',
+      'scheduled_at',
       (notify: Notify) =>
         notify.messages.send({
           from: 'MyBrand',
           to: '+94771234567',
           body: 'Hello!',
-          schedule_at: new Date('not a date'),
+          scheduled_at: new Date('not a date'),
         }),
     ],
     [
       'sendBulk',
-      'schedule_at',
+      'scheduled_at',
       (notify: Notify) =>
         notify.messages.sendBulk({
-          schedule_at: new Date(Number.NaN),
+          scheduled_at: new Date(Number.NaN),
           messages: [{ from: 'MyBrand', to: '+94771234567', body: 'Hello!' }],
         }),
     ],
     [
       'a sendBulk item',
-      'messages[0].schedule_at',
+      'messages[0].scheduled_at',
       (notify: Notify) =>
         notify.messages.sendBulk({
           messages: [
@@ -327,7 +325,7 @@ describe('messages.send', () => {
               from: 'MyBrand',
               to: '+94771234567',
               body: 'Hello!',
-              schedule_at: new Date('2026-13-45'),
+              scheduled_at: new Date('2026-13-45'),
             } as SendBulkParams['messages'][number],
           ],
         }),
@@ -484,7 +482,7 @@ describe('list filters', () => {
       json(200, {
         data: [campaign],
         meta: { per_page: 1, next_cursor: 'c2', prev_cursor: null, has_more: true },
-        links: { next: `${BASE}/campaigns?status=sent&per_page=1&cursor=c2` },
+        links: { next: `${BASE}/campaigns?status=completed&per_page=1&cursor=c2` },
       }),
       json(200, {
         data: [campaign],
@@ -495,14 +493,14 @@ describe('list filters', () => {
     const { notify } = client(fetch);
 
     const items: Campaign[] = [];
-    for await (const campaign of notify.campaigns.list({ status: 'sent', per_page: 1 })) {
+    for await (const campaign of notify.campaigns.list({ status: 'completed', per_page: 1 })) {
       items.push(campaign);
     }
 
     expect(items).toHaveLength(2);
     expect(calls.map((call) => call.url)).toEqual([
-      `${BASE}/campaigns?status=sent&per_page=1`,
-      `${BASE}/campaigns?status=sent&per_page=1&cursor=c2`,
+      `${BASE}/campaigns?status=completed&per_page=1`,
+      `${BASE}/campaigns?status=completed&per_page=1&cursor=c2`,
     ]);
   });
 });

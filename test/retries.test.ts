@@ -21,7 +21,7 @@ const send: ApiRequest = {
   send: true,
 };
 const create: ApiRequest = { method: 'POST', path: '/contacts', body: { mobile: '+94771234567' } };
-const update: ApiRequest = { method: 'PUT', path: '/contacts/ct_1', body: {} };
+const update: ApiRequest = { method: 'PATCH', path: '/contacts/ct_1', body: {} };
 const remove: ApiRequest = { method: 'DELETE', path: '/contacts/ct_1' };
 const cancel: ApiRequest = { method: 'POST', path: '/campaigns/cmp_1/cancel' };
 

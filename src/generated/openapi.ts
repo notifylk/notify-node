@@ -48,8 +48,8 @@ export interface paths {
          *     checked up front, and failing it rejects the whole request with `422
          *     validation_failed` before anything is sent: `messages` missing, not a
          *     list, empty or longer than 100 items; an item that is not an object;
-         *     more than 1000 recipients in total; or an invalid top-level field
-         *     (`schedule_at`). The items that pass their own checks are then
+         *     more than 1000 recipients in total; or an invalid or unknown top-level
+         *     field. The items that pass their own checks are then
          *     estimated against the account balance together; if they cannot be
          *     afforded the request fails with `402 insufficient_balance` before any
          *     item is submitted.
@@ -59,7 +59,8 @@ export interface paths {
          *     that fails is reported as `status: failed` with an `error` (see
          *     `BulkItemResult.error.code`), and the other items are still sent:
          *
-         *     - `validation_failed`: a field of the item is missing or invalid, a
+         *     - `validation_failed`: a field of the item is missing, invalid or
+         *       unknown (such as `scheduled_at`, which belongs at the top level), a
          *       recipient is not a valid E.164 number, or the body is too long,
          *       including once `[fname]` / `[lname]` are filled in. `error.fields`
          *       holds the messages, keyed by the field inside the item (e.g. `body`,
@@ -162,14 +163,18 @@ export interface paths {
         put?: never;
         /**
          * Cancel a scheduled campaign
-         * @description Cancels a campaign that is still waiting for its `schedule_at`. Its
+         * @description Cancels a campaign that is still waiting for its `scheduled_at`. Its
          *     messages are never created or sent. Scheduled campaigns are billed
          *     only when they fire, so a cancelled campaign is never billed and
          *     nothing needs to be refunded.
          *
+         *     No request body is required. One that is sent as valid JSON, such as
+         *     `null`, `""` or `[]`, is ignored, and so are any fields or query
+         *     parameters.
+         *
          *     Only a campaign with status `scheduled` can be cancelled. Any other
          *     campaign (one sent immediately, or a scheduled one that is being
-         *     processed, has been sent, failed or was already cancelled) gets `409
+         *     processed, has completed, failed or was already cancelled) gets `409
          *     campaign_not_cancellable`, with its current status in
          *     `details.status`. A campaign that has started is `processing` from
          *     that moment, even if its `scheduled_at` has not quite been reached. A
@@ -238,30 +243,14 @@ export interface paths {
         };
         /** Get one contact */
         get: operations["getContact"];
-        /**
-         * Replace a contact
-         * @description Full replace: `first_name`, `last_name`, `email` and `address` are all
-         *     set from the request, and any of them you leave out are cleared
-         *     (set to `null`). Use `PATCH` to change only some fields.
-         *
-         *     Two fields are exceptions to the full replace:
-         *
-         *     - `phone_number` is optional. When omitted the number is kept (it is
-         *       never cleared); when provided it must not collide with another
-         *       contact, including a deleted contact or a send recipient stored
-         *       outside the address book. To bring such a number back, create a
-         *       contact with it (`POST /contacts`) instead.
-         *     - `group_id` only adds the contact to that group. Its existing groups
-         *       are kept, and omitting `group_id` does not remove any group.
-         */
-        put: operations["updateContact"];
+        put?: never;
         post?: never;
         /** Delete a contact */
         delete: operations["deleteContact"];
         options?: never;
         head?: never;
         /**
-         * Partially update a contact
+         * Update a contact
          * @description Partial update: only the fields you send change; fields you leave out
          *     keep their stored values. Send `first_name`, `last_name`, `email` or
          *     `address` as `null` to clear it.
@@ -272,7 +261,7 @@ export interface paths {
          *     that group; its existing groups are kept, and it never removes the
          *     contact from a group.
          */
-        patch: operations["patchContact"];
+        patch: operations["updateContact"];
         trace?: never;
     };
     "/groups": {
@@ -302,19 +291,17 @@ export interface paths {
         };
         /** Get one group */
         get: operations["getGroup"];
-        /** Rename a group */
-        put: operations["updateGroup"];
+        put?: never;
         post?: never;
         /** Delete a group (contacts are kept) */
         delete: operations["deleteGroup"];
         options?: never;
         head?: never;
         /**
-         * Rename a group (same as PUT)
-         * @description Behaves exactly like `PUT /groups/{id}`: a group has only `name`, so
-         *     `name` is required here too.
+         * Rename a group
+         * @description A group has only `name`, so `name` is required.
          */
-        patch: operations["patchGroup"];
+        patch: operations["updateGroup"];
         trace?: never;
     };
 }
@@ -379,7 +366,7 @@ export interface components {
                  * @description Machine-readable error code. See "Errors" for the status each code comes with. New codes may be added; handle an unknown code by its HTTP status.
                  * @enum {string}
                  */
-                code: "bad_request" | "invalid_json" | "invalid_idempotency_key" | "unauthenticated" | "insufficient_balance" | "account_inactive" | "api_access_not_enabled" | "insufficient_scope" | "forbidden" | "not_found" | "method_not_allowed" | "idempotency_key_in_progress" | "idempotency_key_interrupted" | "campaign_not_cancellable" | "conflict" | "payload_too_large" | "unsupported_media_type" | "validation_failed" | "unsupported_destination" | "invalid_sender_id" | "no_valid_recipients" | "idempotency_key_reused" | "rate_limited" | "http_error" | "server_error" | "service_unavailable";
+                code: "bad_request" | "invalid_json" | "invalid_idempotency_key" | "unauthenticated" | "insufficient_balance" | "account_inactive" | "api_access_not_enabled" | "insufficient_scope" | "phone_not_verified" | "forbidden" | "not_found" | "method_not_allowed" | "idempotency_key_in_progress" | "idempotency_key_interrupted" | "campaign_not_cancellable" | "conflict" | "payload_too_large" | "unsupported_media_type" | "validation_failed" | "unsupported_destination" | "invalid_sender_id" | "no_valid_recipients" | "idempotency_key_reused" | "rate_limited" | "http_error" | "server_error" | "service_unavailable";
                 message: string;
                 /** @description Per-field validation messages (only for validation_failed). */
                 fields?: {
@@ -419,7 +406,7 @@ export interface components {
             channel?: components["schemas"]["ChannelInput"];
             /** @description An approved sender ID on your account. Case-sensitive. */
             from: string;
-            /** @description One E.164 number, or a list of 1 to 1000 of them. */
+            /** @description One E.164 number, or a list of 1 to 1000 of them. Repeated numbers are merged; see "Duplicate recipients". */
             to: components["schemas"]["Recipient"] | components["schemas"]["Recipient"][];
             body: components["schemas"]["MessageBody"];
             unicode?: components["schemas"]["UnicodeFlag"];
@@ -450,7 +437,7 @@ export interface components {
              * @example 2026-07-10T15:00:00+05:30
              * @example 2026-07-10T09:30:00Z
              */
-            schedule_at?: string | null;
+            scheduled_at?: string | null;
             /** @description Your own reference, echoed on the campaign and its messages and filterable in list endpoints. */
             client_ref?: string | null;
         };
@@ -458,18 +445,18 @@ export interface components {
             /**
              * Format: date-time
              * @description Applies to every item in the batch. Same rules as
-             *     `SendMessageRequest.schedule_at`: ISO 8601 with an explicit
+             *     `SendMessageRequest.scheduled_at`: ISO 8601 with an explicit
              *     offset, in the future and within the scheduling window (90 days
              *     ahead by default, configurable on the server). An invalid value
              *     rejects the whole request with `422 validation_failed`.
              * @example 2026-07-10T15:00:00+05:30
              */
-            schedule_at?: string | null;
+            scheduled_at?: string | null;
             /** @description Up to 100 items; at most 1000 recipients in total per request. */
             messages: {
                 channel?: components["schemas"]["ChannelInput"];
                 from: string;
-                /** @description One E.164 number, or a list of 1 to 1000 of them (at most 1000 across all items). */
+                /** @description One E.164 number, or a list of 1 to 1000 of them (at most 1000 across all items). Numbers repeated within an item are merged; see "Duplicate recipients". */
                 to: components["schemas"]["Recipient"] | components["schemas"]["Recipient"][];
                 body: components["schemas"]["MessageBody"];
                 unicode?: components["schemas"]["UnicodeFlag"];
@@ -509,27 +496,40 @@ export interface components {
          *     your contacts. Segments, and the campaign's cost, are counted on the
          *     resolved text.
          *
-         *     Maximum length: 1,377 characters as GSM, or 603 with `unicode: true`.
+         *     Maximum length: 1,377 characters as GSM, or 603 as unicode, whether
+         *     you set `unicode: true` or it was detected (see `unicode`).
          *     For a promotional sender ID the limit is lower by that sender ID's
          *     promotional padding; the `422` message states the limit that
-         *     applied. Length is counted in UTF-16 code units (an emoji counts as
+         *     applied (for a body over 1,377 characters, the GSM and unicode
+         *     limits). Length is counted in UTF-16 code units (an emoji counts as
          *     two). As GSM, each of `{ } [ ] | \ ^ ~` counts as two characters. The
          *     limit is checked on the text as typed and again once `[fname]` /
          *     `[lname]` are filled in for each recipient.
          */
         MessageBody: string;
         /**
-         * @description SMS only. Send and bill the message as unicode (default `false`; `null` means
-         *     the default). The encoding is never inferred from the body or from
-         *     the names that `[fname]` / `[lname]` fill in. Set it to `true` for
-         *     Sinhala, Tamil or other non-GSM text: without it, the message is sent
-         *     and billed as GSM and may arrive garbled. With `true`, the unicode
-         *     segment rate and length limit apply.
+         * @description SMS only. Whether to send and bill the message as unicode. Leave it
+         *     out (or send `null`) to have it detected from `body`: a body with any
+         *     character that cannot be sent as GSM, such as Sinhala, Tamil, an
+         *     emoji or `€`, is sent as unicode, and any other body as GSM. Curly
+         *     quotes (`’`), long dashes and tabs, common in text pasted from a word
+         *     processor, need unicode too, which shortens a segment from 160 to 70
+         *     characters. The `unicode` field of the campaign and its messages says which was used.
+         *
+         *     An explicit value is always honoured. With `true`, the unicode
+         *     segment rate and length limit apply, whatever the body holds. With
+         *     `false`, the message is sent and billed as GSM, and each character
+         *     GSM cannot carry arrives as `?`.
+         *
+         *     Detection looks at `body` as you send it, not at the names that
+         *     `[fname]` / `[lname]` fill in, so that one contact's name never
+         *     changes what the whole campaign costs. If your contacts have names in
+         *     Sinhala, Tamil or another non-GSM script and the body itself is GSM,
+         *     set `unicode: true`, or those names arrive as `?`.
          *
          *     `1` / `0` and `"1"` / `"0"` are accepted as `true` / `false`. Any
          *     other value, including the strings `"true"` and `"false"`, is rejected
          *     with `422 validation_failed`.
-         * @default false
          */
         UnicodeFlag: boolean | null;
         SendResult: {
@@ -561,8 +561,8 @@ export interface components {
             /** @description Present when status is failed. A failed item was not sent or billed, except possibly for `server_error`. */
             error?: {
                 /**
-                 * @description - `validation_failed`: a field of the item is invalid, a
-                 *       recipient is not E.164, or the body is too long (also once
+                 * @description - `validation_failed`: a field of the item is invalid or
+                 *       unknown, a recipient is not E.164, or the body is too long (also once
                  *       personalised). See `fields`.
                  *     - `invalid_sender_id`: `from` is not an active sender ID on
                  *       your account.
@@ -603,9 +603,9 @@ export interface components {
             /** @description E.164 recipient number. */
             to: string;
             from: string;
-            /** @description The resolved text sent to this recipient (shortcodes replaced). */
-            body: string;
-            /** @description SMS only (`null` on other channels). Whether this message was sent as unicode. Always the request's `unicode` flag. */
+            /** @description The resolved text sent to this recipient (shortcodes replaced). Always set for `sms`; it may be `null` on channels added later. */
+            body: string | null;
+            /** @description SMS only (`null` on other channels). Whether this message is sent as unicode, as the request's `unicode` flag says or, without one, as detected from the campaign's `body`. Names filled into this message's `body` do not change it; see `unicode` on `POST /messages`. */
             unicode: boolean | null;
             segments: components["schemas"]["Segments"];
             status: components["schemas"]["MessageStatus"];
@@ -693,21 +693,23 @@ export interface components {
             /**
              * @description `scheduled`: waiting for `scheduled_at`; can be cancelled.
              *     `processing`: being prepared. `queued`: some messages are still
-             *     `queued`. `sent`: no message is `queued` any more; each was
-             *     accepted by the operator or `failed`.
+             *     `queued`. `completed`: no message is `queued` any more; each was
+             *     accepted by the operator or `failed`. Delivery reports can still
+             *     arrive after it.
              *     `failed`: not sent, see `failure_reason`. `cancelled`: cancelled
              *     before it was scheduled to send. New statuses may be added; see
              *     "Compatibility".
              * @enum {string}
              */
-            status: "scheduled" | "processing" | "queued" | "sent" | "failed" | "cancelled";
+            status: "scheduled" | "processing" | "queued" | "completed" | "failed" | "cancelled";
             /**
              * @description Why a `failed` campaign was not sent; null otherwise. New reasons may be added; see "Compatibility".
              * @enum {string|null}
              */
             failure_reason: "insufficient_balance" | "no_valid_recipients" | "sender_id_unavailable" | "unknown" | null;
             from: string;
-            body: string;
+            /** @description The text as submitted, before shortcodes are replaced. Always set for `sms`; it may be `null` on channels added later. */
+            body: string | null;
             /** @description SMS only (`null` on other channels). Whether the campaign is sent as unicode. */
             unicode: boolean | null;
             client_ref: string | null;
@@ -774,7 +776,7 @@ export interface components {
         };
         ContactRequest: {
             /**
-             * @description E.164, e.g. `+94771234567`. Required on `POST`; optional on `PUT` and `PATCH`, where omitting it or sending `null` keeps the number.
+             * @description E.164, e.g. `+94771234567`. Required on `POST`; optional on `PATCH`, where omitting it or sending `null` keeps the number.
              * @example +94771234567
              */
             phone_number?: string | null;
@@ -929,10 +931,13 @@ export interface components {
     responses: {
         /**
          * @description `invalid_json`: the request has a JSON `Content-Type` and a body that
-         *     cannot be parsed. It is rejected before validation, and before an
+         *     cannot be parsed or is not a JSON object. An empty array (`[]`) counts
+         *     as an empty body. Campaign cancellation uses no body and accepts any
+         *     valid JSON.
+         *     Invalid JSON is rejected before validation and before an
          *     `Idempotency-Key` is claimed. On the send endpoints, also
-         *     `invalid_idempotency_key`: the Idempotency-Key header is empty or
-         *     longer than 255 characters.
+         *     `invalid_idempotency_key`: the `Idempotency-Key` header is empty,
+         *     exceeds 255 bytes or contains invalid UTF-8.
          */
         BadRequest: {
             headers: {
@@ -951,6 +956,8 @@ export interface components {
          *     behind the token yet.
          *     `insufficient_scope`: the token has none of the scopes in
          *     `details.required_scopes`; any one of them would allow the request.
+         *     `phone_not_verified`: on the send endpoints, the account is on the
+         *     free package and its phone number is not verified.
          *     `forbidden`: the token may not perform this action.
          */
         Forbidden: {
@@ -976,6 +983,33 @@ export interface components {
                  *       "error": {
                  *         "code": "payload_too_large",
                  *         "message": "The request body is too large.",
+                 *         "request_id": "01a1bc72-a77a-7307-ad47-895ae96b51e4",
+                 *         "doc_url": "https://developer.notify.lk/v2/"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /**
+         * @description The request has a body without a JSON `Content-Type`, for example a
+         *     form-encoded one. It is rejected before validation and before an
+         *     `Idempotency-Key` is claimed. A request with no body needs no
+         *     `Content-Type`.
+         */
+        UnsupportedMediaType: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                "X-RateLimit-Limit": components["headers"]["XRateLimitLimit"];
+                "X-RateLimit-Remaining": components["headers"]["XRateLimitRemaining"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "unsupported_media_type",
+                 *         "message": "The request body must be JSON. Set the header Content-Type: application/json.",
                  *         "request_id": "01a1bc72-a77a-7307-ad47-895ae96b51e4",
                  *         "doc_url": "https://developer.notify.lk/v2/"
                  *       }
@@ -1044,7 +1078,7 @@ export interface components {
          * @description The structure of the bulk request is invalid, so nothing was sent:
          *     `messages` is missing, not a list, empty or too long; an item is not
          *     an object; the total recipient count is over the cap; or a top-level
-         *     field is invalid. Also `idempotency_key_reused`. Problems inside one
+         *     field is invalid or unknown. Also `idempotency_key_reused`. Problems inside one
          *     item are reported on that item in a `200` response instead.
          */
         BulkUnprocessableEntity: {
@@ -1248,6 +1282,36 @@ export interface components {
             };
         };
         /**
+         * @description `validation_failed`: the request has a query parameter or a body
+         *     field, and this operation takes none. `fields` names each one.
+         */
+        UnknownParameter: {
+            headers: {
+                "X-Request-Id": components["headers"]["XRequestId"];
+                "X-RateLimit-Limit": components["headers"]["XRateLimitLimit"];
+                "X-RateLimit-Remaining": components["headers"]["XRateLimitRemaining"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "validation_failed",
+                 *         "message": "The include query parameter is not supported here.",
+                 *         "request_id": "01a1bc72-a77a-7307-ad47-895ae96b51e4",
+                 *         "doc_url": "https://developer.notify.lk/v2/",
+                 *         "fields": {
+                 *           "include": [
+                 *             "The include query parameter is not supported here."
+                 *           ]
+                 *         }
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ErrorEnvelope"];
+            };
+        };
+        /**
          * @description Validation failed, or a business rule rejected the request. `code` is
          *     one of `validation_failed` (see `fields`), `unsupported_destination`
          *     (see `details.supported_countries`), `invalid_sender_id`,
@@ -1282,9 +1346,10 @@ export interface components {
         /** @description The group's `id`, as returned (`grp_` and 26 characters). Any other value, including another resource's id, gets `404 not_found`. */
         GroupId: components["schemas"]["GroupId"];
         /**
-         * @description A unique key for this send (e.g. a UUID). Retries with the same key
-         *     and payload return the original response instead of sending and
-         *     billing again. Keys are scoped to your account and kept for 24 hours.
+         * @description A unique key for this send (e.g. a UUID). Use a non-empty UTF-8
+         *     string of at most 255 bytes. Retries with the same key and payload
+         *     return the original response instead of sending and billing again.
+         *     Keys are scoped to your account and kept for 24 hours.
          */
         IdempotencyKey: string;
         /**
@@ -1431,9 +1496,10 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description A unique key for this send (e.g. a UUID). Retries with the same key
-                 *     and payload return the original response instead of sending and
-                 *     billing again. Keys are scoped to your account and kept for 24 hours.
+                 * @description A unique key for this send (e.g. a UUID). Use a non-empty UTF-8
+                 *     string of at most 255 bytes. Retries with the same key and payload
+                 *     return the original response instead of sending and billing again.
+                 *     Keys are scoped to your account and kept for 24 hours.
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
             };
@@ -1480,6 +1546,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["IdempotencyKeyInProgress"];
             413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["ServerError"];
@@ -1519,9 +1586,10 @@ export interface operations {
             query?: never;
             header?: {
                 /**
-                 * @description A unique key for this send (e.g. a UUID). Retries with the same key
-                 *     and payload return the original response instead of sending and
-                 *     billing again. Keys are scoped to your account and kept for 24 hours.
+                 * @description A unique key for this send (e.g. a UUID). Use a non-empty UTF-8
+                 *     string of at most 255 bytes. Retries with the same key and payload
+                 *     return the original response instead of sending and billing again.
+                 *     Keys are scoped to your account and kept for 24 hours.
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
             };
@@ -1561,6 +1629,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["IdempotencyKeyInProgress"];
             413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["BulkUnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["ServerError"];
@@ -1595,6 +1664,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnknownParameter"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["ServerError"];
         };
@@ -1607,7 +1677,7 @@ export interface operations {
                  *     "Channels". An unknown channel is rejected with `422`.
                  */
                 channel?: components["parameters"]["ChannelFilter"];
-                status?: "scheduled" | "processing" | "queued" | "sent" | "failed" | "cancelled";
+                status?: "scheduled" | "processing" | "queued" | "completed" | "failed" | "cancelled";
                 client_ref?: string;
                 /**
                  * @description Include records created at or after this point. Accepts either:
@@ -1703,6 +1773,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnknownParameter"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["ServerError"];
         };
@@ -1739,6 +1810,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["CampaignNotCancellable"];
             413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["ServerError"];
         };
@@ -1768,6 +1840,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            422: components["responses"]["UnknownParameter"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["ServerError"];
         };
@@ -1857,6 +1930,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["ServerError"];
@@ -1889,6 +1963,37 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnknownParameter"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    deleteContact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The contact's `id`, as returned (`ct_` and 26 characters). Any other value, including another resource's id, gets `404 not_found`. */
+                id: components["parameters"]["ContactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Contact deleted. */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "X-RateLimit-Limit": components["headers"]["XRateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["XRateLimitRemaining"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnknownParameter"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["ServerError"];
         };
@@ -1926,73 +2031,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             413: components["responses"]["PayloadTooLarge"];
-            422: components["responses"]["UnprocessableEntity"];
-            429: components["responses"]["TooManyRequests"];
-            500: components["responses"]["ServerError"];
-        };
-    };
-    deleteContact: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The contact's `id`, as returned (`ct_` and 26 characters). Any other value, including another resource's id, gets `404 not_found`. */
-                id: components["parameters"]["ContactId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Contact deleted. */
-            204: {
-                headers: {
-                    "X-Request-Id": components["headers"]["XRequestId"];
-                    "X-RateLimit-Limit": components["headers"]["XRateLimitLimit"];
-                    "X-RateLimit-Remaining": components["headers"]["XRateLimitRemaining"];
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            429: components["responses"]["TooManyRequests"];
-            500: components["responses"]["ServerError"];
-        };
-    };
-    patchContact: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The contact's `id`, as returned (`ct_` and 26 characters). Any other value, including another resource's id, gets `404 not_found`. */
-                id: components["parameters"]["ContactId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ContactRequest"];
-            };
-        };
-        responses: {
-            /** @description The updated contact. */
-            200: {
-                headers: {
-                    "X-Request-Id": components["headers"]["XRequestId"];
-                    "X-RateLimit-Limit": components["headers"]["XRateLimitLimit"];
-                    "X-RateLimit-Remaining": components["headers"]["XRateLimitRemaining"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ContactEnvelope"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["ServerError"];
@@ -2071,6 +2110,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["ServerError"];
@@ -2103,6 +2143,37 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["UnknownParameter"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    deleteGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The group's `id`, as returned (`grp_` and 26 characters). Any other value, including another resource's id, gets `404 not_found`. */
+                id: components["parameters"]["GroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Group deleted; its contacts remain. */
+            204: {
+                headers: {
+                    "X-Request-Id": components["headers"]["XRequestId"];
+                    "X-RateLimit-Limit": components["headers"]["XRateLimitLimit"];
+                    "X-RateLimit-Remaining": components["headers"]["XRateLimitRemaining"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["UnknownParameter"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["ServerError"];
         };
@@ -2140,73 +2211,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             413: components["responses"]["PayloadTooLarge"];
-            422: components["responses"]["UnprocessableEntity"];
-            429: components["responses"]["TooManyRequests"];
-            500: components["responses"]["ServerError"];
-        };
-    };
-    deleteGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The group's `id`, as returned (`grp_` and 26 characters). Any other value, including another resource's id, gets `404 not_found`. */
-                id: components["parameters"]["GroupId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Group deleted; its contacts remain. */
-            204: {
-                headers: {
-                    "X-Request-Id": components["headers"]["XRequestId"];
-                    "X-RateLimit-Limit": components["headers"]["XRateLimitLimit"];
-                    "X-RateLimit-Remaining": components["headers"]["XRateLimitRemaining"];
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            429: components["responses"]["TooManyRequests"];
-            500: components["responses"]["ServerError"];
-        };
-    };
-    patchGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The group's `id`, as returned (`grp_` and 26 characters). Any other value, including another resource's id, gets `404 not_found`. */
-                id: components["parameters"]["GroupId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GroupRequest"];
-            };
-        };
-        responses: {
-            /** @description The updated group. */
-            200: {
-                headers: {
-                    "X-Request-Id": components["headers"]["XRequestId"];
-                    "X-RateLimit-Limit": components["headers"]["XRateLimitLimit"];
-                    "X-RateLimit-Remaining": components["headers"]["XRateLimitRemaining"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GroupEnvelope"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["UnprocessableEntity"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["ServerError"];

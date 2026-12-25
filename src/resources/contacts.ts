@@ -71,35 +71,14 @@ export class Contacts {
   }
 
   /**
-   * Replace a contact.
-   *
-   * A full replace: `first_name`, `last_name`, `email` and `address` you leave out are cleared.
-   * `phone_number` is kept when left out, and `group_id` only adds a group. Use `patch()` to
-   * change only some fields.
-   *
-   * `PUT /contacts/{id}` (`updateContact`).
-   */
-  async update(
-    id: string,
-    params: UpdateContactParams,
-    options?: RequestOptions,
-  ): Promise<Result<Contact>> {
-    return single<Contact>(
-      this.transport,
-      { method: 'PUT', path: `/contacts/${segment(id)}`, body: params },
-      options,
-    );
-  }
-
-  /**
-   * Partially update a contact.
+   * Update a contact.
    *
    * Only the fields you send change; send a field as `null` to clear it. `group_id` adds the
    * contact to that group and keeps its other groups.
    *
-   * `PATCH /contacts/{id}` (`patchContact`).
+   * `PATCH /contacts/{id}` (`updateContact`).
    */
-  async patch(
+  async update(
     id: string,
     params: UpdateContactParams,
     options?: RequestOptions,

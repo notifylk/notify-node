@@ -53,22 +53,9 @@ export class Groups {
   /**
    * Rename a group.
    *
-   * `PUT /groups/{id}` (`updateGroup`).
+   * `PATCH /groups/{id}` (`updateGroup`).
    */
   async update(id: string, params: GroupParams, options?: RequestOptions): Promise<Result<Group>> {
-    return single<Group>(
-      this.transport,
-      { method: 'PUT', path: `/groups/${segment(id)}`, body: params },
-      options,
-    );
-  }
-
-  /**
-   * Rename a group (same as PUT).
-   *
-   * `PATCH /groups/{id}` (`patchGroup`).
-   */
-  async patch(id: string, params: GroupParams, options?: RequestOptions): Promise<Result<Group>> {
     return single<Group>(
       this.transport,
       { method: 'PATCH', path: `/groups/${segment(id)}`, body: params },

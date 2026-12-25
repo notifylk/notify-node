@@ -84,9 +84,16 @@ for (const item of result.results) {
 }
 ```
 
+## Text encoding
+
+The encoding is detected from `body`: Sinhala, Tamil and other text that GSM cannot carry is
+sent and billed as unicode. Pass `unicode` to choose it yourself. Only the body is looked at, so
+if your contacts' names (`[fname]`, `[lname]`) are in Sinhala or Tamil and the body is not, pass
+`unicode: true`, or the names arrive as `?`.
+
 ## Schedule a send
 
-Pass `schedule_at`, an ISO 8601 date-time with an explicit offset. Nothing is sent or billed
+Pass `scheduled_at`, an ISO 8601 date-time with an explicit offset. Nothing is sent or billed
 until the schedule fires.
 
 ```ts
@@ -94,14 +101,14 @@ const result = await notify.messages.send({
   from: 'MyBrand',
   to: '+94771234567',
   body: 'Reminder: your appointment is tomorrow at 10:00.',
-  schedule_at: '2026-07-10T15:00:00+05:30',
+  scheduled_at: '2026-07-10T15:00:00+05:30',
 });
 
 // Changed your mind? Cancel the campaign before it fires.
 await notify.campaigns.cancel(result.campaign.id);
 ```
 
-`sendBulk` takes `schedule_at` too, for the whole batch.
+`sendBulk` takes `scheduled_at` too, for the whole batch.
 
 ## Pagination
 

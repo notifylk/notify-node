@@ -22,7 +22,10 @@ export type MessageStatus = Open<Schemas['MessageStatus']>;
 export type MessageErrorStage = Open<Schemas['MessageError']['stage']>;
 /** Why a message failed. Treat an unknown code like `provider_rejected`. */
 export type MessageErrorCode = Open<Schemas['MessageError']['code']>;
-/** A campaign's status. */
+/**
+ * A campaign's status. `completed` means no message is `queued` any more: some or all may have
+ * failed, and delivery reports can still arrive.
+ */
 export type CampaignStatus = Open<Schemas['Campaign']['status']>;
 /** Why a `failed` campaign was not sent. */
 export type CampaignFailureReason = Open<NonNullable<Schemas['Campaign']['failure_reason']>>;
@@ -136,18 +139,18 @@ type Params<T> = {
   [K in keyof T]: K extends OptionalKeys<T> ? Open<T[K]> | undefined : Open<T[K]>;
 };
 
-type ScheduleAt = { schedule_at?: DateInput | null | undefined };
+type ScheduledAt = { scheduled_at?: DateInput | null | undefined };
 
 /** The body of `messages.send()`. */
 export interface SendMessageParams
-  extends Params<Omit<Schemas['SendMessageRequest'], 'schedule_at'>>,
-    ScheduleAt {}
+  extends Params<Omit<Schemas['SendMessageRequest'], 'scheduled_at'>>,
+    ScheduledAt {}
 
 /** One item of `messages.sendBulk()`: one body for one or more recipients. */
 export interface SendBulkItem extends Params<Schemas['SendBulkRequest']['messages'][number]> {}
 
 /** The body of `messages.sendBulk()`. */
-export interface SendBulkParams extends ScheduleAt {
+export interface SendBulkParams extends ScheduledAt {
   /** Up to 100 items; at most 1000 recipients in total per request. */
   messages: SendBulkItem[];
 }
@@ -186,8 +189,8 @@ export interface CreateContactParams
   phone_number: string;
 }
 
-/** The body of `contacts.update()` (full replace) and `contacts.patch()` (partial update). */
+/** The body of `contacts.update()`: the fields to change. Send a profile field as `null` to clear it. */
 export interface UpdateContactParams extends Params<Schemas['ContactRequest']> {}
 
-/** The body of `groups.create()`, `groups.update()` and `groups.patch()`. */
+/** The body of `groups.create()` and `groups.update()`. */
 export interface GroupParams extends Params<Schemas['GroupRequest']> {}

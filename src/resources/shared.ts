@@ -14,7 +14,7 @@ export function segment(id: string, name = 'id'): string {
 
 /**
  * @internal A `Date` as an ISO 8601 string in UTC. An invalid date is refused: sent as is it
- * would become `null`, and a send with `schedule_at: null` goes out at once.
+ * would become `null`, and a send with `scheduled_at: null` goes out at once.
  */
 function isoDate(date: Date, name: string): string {
   if (Number.isNaN(date.getTime())) {
@@ -33,7 +33,7 @@ export function query(params: object | undefined): Record<string, QueryValue> {
 }
 
 /**
- * @internal A JSON request body with every `Date` (e.g. `schedule_at`, also inside bulk items)
+ * @internal A JSON request body with every `Date` (e.g. `scheduled_at`, also inside bulk items)
  * replaced by an ISO 8601 string in UTC. Throws a `TypeError` on an invalid `Date`.
  */
 export function body(value: unknown, path = 'body'): unknown {

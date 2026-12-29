@@ -1,6 +1,6 @@
 // Imports the packed package by name with `import` and makes one request through a fake
 // fetch. CI runs it on Node, Bun and Deno against the tarball from `pnpm pack`.
-import { Notify, NotifyError, ValidationError, VERSION, verifyWebhook } from 'notifylk';
+import { Notify, NotifyError, ValidationError, VERSION, verifyWebhook } from '@notifylk/sdk';
 
 const runtime =
   typeof Bun !== 'undefined'
@@ -57,4 +57,4 @@ const events = await verifyWebhook({
 });
 assert(events[0]?.type === 'webhook.test', 'verifyWebhook');
 
-console.log(`ESM import OK on ${runtime}: notifylk ${VERSION}`);
+console.log(`ESM import OK on ${runtime}: @notifylk/sdk ${VERSION}`);

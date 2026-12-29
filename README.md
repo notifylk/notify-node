@@ -1,4 +1,4 @@
-# notifylk
+# @notifylk/sdk
 
 The official Node.js / TypeScript SDK for the [Notify.lk](https://notify.lk) SMS API v2.
 
@@ -11,11 +11,11 @@ The official Node.js / TypeScript SDK for the [Notify.lk](https://notify.lk) SMS
 ## Install
 
 ```sh
-npm i notifylk
+npm i @notifylk/sdk
 ```
 
 > **Beta.** API v2 is in public beta. Until it leaves beta, the SDK is released as
-> `1.0.0-beta.N` on the `beta` dist-tag, so install it with `npm i notifylk@beta`. The API
+> `1.0.0-beta.N` on the `beta` dist-tag, so install it with `npm i @notifylk/sdk@beta`. The API
 > promises additive changes only during the beta; the SDK follows semver from `1.0.0`.
 
 ## Create a client
@@ -23,7 +23,7 @@ npm i notifylk
 Create an API v2 token in the dashboard under Settings → API Keys → "API v2 Access Tokens".
 
 ```ts
-import { Notify } from 'notifylk';
+import { Notify } from '@notifylk/sdk';
 
 const notify = new Notify({ token: process.env.NOTIFY_API_TOKEN! });
 ```
@@ -36,7 +36,7 @@ const notify = new Notify({ token: process.env.NOTIFY_API_TOKEN! });
 | `maxRetries` | `2`                        | How many times a failed call is retried, when that is safe. |
 | `fetch`      | the global `fetch`         | A custom `fetch`, e.g. for a proxy or for tests.            |
 
-CommonJS works too: `const { Notify } = require('notifylk');`.
+CommonJS works too: `const { Notify } = require('@notifylk/sdk');`.
 
 Keep the token on your server. Don't ship it to a browser.
 
@@ -158,7 +158,7 @@ Each has `code` (the API's error code, e.g. `validation_failed`), `status`, `det
 `idempotencyKey`: see below.
 
 ```ts
-import { InsufficientBalanceError, NotifyError, ValidationError } from 'notifylk';
+import { InsufficientBalanceError, NotifyError, ValidationError } from '@notifylk/sdk';
 
 try {
   await notify.messages.send({ from: 'MyBrand', to: '+94771234567', body: 'Hello!' });
@@ -263,7 +263,7 @@ endpoint's signing secret (`whsec_…`).
 `verifyWebhook` checks the request's signature and age and returns its events:
 
 ```ts
-import { verifyWebhook, WebhookVerificationError } from 'notifylk';
+import { verifyWebhook, WebhookVerificationError } from '@notifylk/sdk';
 
 const events = await verifyWebhook({
   body, // the RAW request body: a string, Buffer, Uint8Array or ArrayBuffer
@@ -289,7 +289,7 @@ invalid UTF-8, while `request.arrayBuffer()` keeps the bytes exactly.
 
 ```ts
 import express from 'express';
-import { verifyWebhook, WebhookVerificationError } from 'notifylk';
+import { verifyWebhook, WebhookVerificationError } from '@notifylk/sdk';
 
 const app = express();
 
@@ -318,7 +318,7 @@ app.post('/webhooks/notify', express.raw({ type: 'application/json' }), async (r
 
 ```ts
 import Fastify from 'fastify';
-import { verifyWebhook, WebhookVerificationError } from 'notifylk';
+import { verifyWebhook, WebhookVerificationError } from '@notifylk/sdk';
 
 const fastify = Fastify();
 
@@ -352,7 +352,7 @@ fastify.register(async (scope) => {
 
 ```ts
 // app/webhooks/notify/route.ts
-import { verifyWebhook, WebhookVerificationError } from 'notifylk';
+import { verifyWebhook, WebhookVerificationError } from '@notifylk/sdk';
 
 export async function POST(request: Request) {
   try {
@@ -380,7 +380,7 @@ On Node, Bun, Deno and Cloudflare Workers alike:
 
 ```ts
 import { Hono } from 'hono';
-import { verifyWebhook, WebhookVerificationError } from 'notifylk';
+import { verifyWebhook, WebhookVerificationError } from '@notifylk/sdk';
 
 const app = new Hono<{ Bindings: { NOTIFY_WEBHOOK_SECRET: string } }>();
 
@@ -417,7 +417,7 @@ app.post('/webhooks/notify', async (c) => {
   throw, or the whole batch comes back.
 
 ```ts
-import type { WebhookEvent } from 'notifylk';
+import type { WebhookEvent } from '@notifylk/sdk';
 
 async function handle(events: WebhookEvent[]) {
   for (const event of events) {

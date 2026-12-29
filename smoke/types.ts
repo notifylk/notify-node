@@ -9,7 +9,7 @@ import {
   type PaginatedList,
   type Result,
   type SendResult,
-} from 'notifylk';
+} from '@notifylk/sdk';
 
 const notify = new Notify({ token: 'smoke-token' });
 
@@ -25,7 +25,7 @@ export const message: Promise<Result<Message>> = notify.messages.get('msg_1');
 export const key: string | undefined = new NotifyError('x').idempotencyKey;
 
 // The resource classes and PaginatedList are types only: the package exports no such values.
-import * as notifylk from 'notifylk';
+import * as notifylk from '@notifylk/sdk';
 
 // @ts-expect-error Messages is not a value export.
 notifylk.Messages;

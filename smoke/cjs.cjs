@@ -7,7 +7,7 @@ const {
   VERSION,
   verifyWebhook,
   WebhookVerificationError,
-} = require('notifylk');
+} = require('@notifylk/sdk');
 
 const runtime = typeof Bun !== 'undefined' ? `Bun ${Bun.version}` : `Node ${process.version}`;
 
@@ -46,7 +46,7 @@ async function main() {
   assert(seen.headers.get('authorization') === 'Bearer smoke-token', 'Authorization header');
   assert(seen.headers.get('user-agent') === `notifylk-node/${VERSION}`, 'User-Agent header');
 
-  console.log(`CJS require OK on ${runtime}: notifylk ${VERSION}`);
+  console.log(`CJS require OK on ${runtime}: @notifylk/sdk ${VERSION}`);
 }
 
 main().catch((error) => {

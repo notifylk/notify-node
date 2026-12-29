@@ -1,5 +1,5 @@
 {
-  "name": "notifylk",
+  "name": "@notifylk/sdk",
   "version": "0.0.0",
   "description": "Official Node.js / TypeScript SDK for the Notify.lk API v2",
   "keywords": [
@@ -19,6 +19,9 @@
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.cts",

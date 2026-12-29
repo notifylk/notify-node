@@ -28,7 +28,8 @@ export class Messages {
    * pass your own `idempotencyKey`: an abort rejects with the signal's reason, which does not
    * carry the key. With `scheduled_at` (a string or a valid
    * `Date`), the campaign is `scheduled` and `messages` is empty until it fires. Leave `unicode`
-   * out to have the encoding detected from `body`.
+   * out to have the encoding detected from `body`. `save_to_group_id` adds every recipient to that
+   * group; it does not send to the group's other members.
    *
    * `POST /messages` (`sendMessage`).
    */

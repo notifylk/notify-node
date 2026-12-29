@@ -32,6 +32,8 @@ describe('error mapping by code', () => {
     [403, 'account_inactive', PermissionError],
     [403, 'api_access_not_enabled', PermissionError],
     [403, 'insufficient_scope', PermissionError],
+    [403, 'phone_not_verified', PermissionError],
+    [403, 'sender_id_not_allowed', PermissionError],
     [403, 'forbidden', PermissionError],
     [404, 'not_found', NotFoundError],
     [422, 'validation_failed', ValidationError],

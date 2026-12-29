@@ -71,12 +71,18 @@ export class AuthenticationError extends NotifyError {
   override name = 'AuthenticationError';
 }
 
-/** `403`: the account is inactive, API v2 is not enabled, or the token lacks a scope. */
+/**
+ * `403`: the account is inactive, its phone number is not verified, API v2 is not enabled, the
+ * token lacks a scope, or it may not use the sender ID (`sender_id_not_allowed`).
+ */
 export class PermissionError extends NotifyError {
   override name = 'PermissionError';
 }
 
-/** `404`: an unknown path, or a resource that does not exist on your account. */
+/**
+ * `404`: an unknown path, a resource that does not exist on your account, or a message or
+ * campaign of a sender ID the token may not use.
+ */
 export class NotFoundError extends NotifyError {
   override name = 'NotFoundError';
 }
@@ -147,6 +153,8 @@ const classByCode: Record<string, ErrorClass> = {
   account_inactive: PermissionError,
   api_access_not_enabled: PermissionError,
   insufficient_scope: PermissionError,
+  phone_not_verified: PermissionError,
+  sender_id_not_allowed: PermissionError,
   forbidden: PermissionError,
   not_found: NotFoundError,
   validation_failed: ValidationError,

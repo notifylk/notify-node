@@ -119,6 +119,29 @@ function only(calls: RecordedCall[]): RecordedCall {
   return calls[0] as RecordedCall;
 }
 
+describe('save_to_group_id', () => {
+  const group = 'grp_01JDQ3X7KD8M2N5P6R0T4VWXYZ';
+  const message = { from: 'MyBrand', to: '+94771234567', body: 'Hi', save_to_group_id: group };
+
+  it('is sent with a single send', async () => {
+    const { fetch, calls } = mockFetch(json(201, {}));
+    const params: SendMessageParams = message;
+
+    await client(fetch).notify.messages.send(params);
+
+    expect(JSON.parse(only(calls).body ?? 'null')).toEqual(message);
+  });
+
+  it('is sent with each item of a bulk send', async () => {
+    const { fetch, calls } = mockFetch(json(200, {}));
+    const params: SendBulkParams = { messages: [message, { ...message, save_to_group_id: null }] };
+
+    await client(fetch).notify.messages.sendBulk(params);
+
+    expect(JSON.parse(only(calls).body ?? 'null')).toEqual(params);
+  });
+});
+
 describe('operation coverage', () => {
   it('maps every operationId in the spec to an SDK method', () => {
     expect(Object.keys(sdk).sort()).toEqual(

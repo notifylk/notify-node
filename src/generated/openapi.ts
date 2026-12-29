@@ -52,7 +52,8 @@ export interface paths {
          *     field. The items that pass their own checks are then
          *     estimated against the account balance together; if they cannot be
          *     afforded the request fails with `402 insufficient_balance` before any
-         *     item is submitted.
+         *     item is submitted. A scheduled request skips this balance check, as
+         *     nothing is billed until the schedule fires.
          *
          *     **Per-item errors.** Everything about a single item is checked on that
          *     item only, with the same rules and codes as `POST /messages`. An item
@@ -67,6 +68,8 @@ export interface paths {
          *       `to.1`).
          *     - `invalid_sender_id`: `from` is not an active sender ID on your
          *       account.
+         *     - `sender_id_not_allowed`: the token is limited to selected sender
+         *       IDs, and `from` is not one of them.
          *     - `unsupported_destination`: a recipient is in a country not yet
          *       supported (see `error.details.supported_countries`).
          *     - `insufficient_balance`: the balance ran out by the time this item
@@ -366,7 +369,7 @@ export interface components {
                  * @description Machine-readable error code. See "Errors" for the status each code comes with. New codes may be added; handle an unknown code by its HTTP status.
                  * @enum {string}
                  */
-                code: "bad_request" | "invalid_json" | "invalid_idempotency_key" | "unauthenticated" | "insufficient_balance" | "account_inactive" | "api_access_not_enabled" | "insufficient_scope" | "phone_not_verified" | "forbidden" | "not_found" | "method_not_allowed" | "idempotency_key_in_progress" | "idempotency_key_interrupted" | "campaign_not_cancellable" | "conflict" | "payload_too_large" | "unsupported_media_type" | "validation_failed" | "unsupported_destination" | "invalid_sender_id" | "no_valid_recipients" | "idempotency_key_reused" | "rate_limited" | "http_error" | "server_error" | "service_unavailable";
+                code: "bad_request" | "invalid_json" | "invalid_idempotency_key" | "unauthenticated" | "insufficient_balance" | "account_inactive" | "api_access_not_enabled" | "insufficient_scope" | "phone_not_verified" | "sender_id_not_allowed" | "forbidden" | "not_found" | "method_not_allowed" | "idempotency_key_in_progress" | "idempotency_key_interrupted" | "campaign_not_cancellable" | "conflict" | "payload_too_large" | "unsupported_media_type" | "validation_failed" | "unsupported_destination" | "invalid_sender_id" | "no_valid_recipients" | "idempotency_key_reused" | "rate_limited" | "http_error" | "server_error" | "service_unavailable";
                 message: string;
                 /** @description Per-field validation messages (only for validation_failed). */
                 fields?: {
@@ -404,7 +407,7 @@ export interface components {
         };
         SendMessageRequest: {
             channel?: components["schemas"]["ChannelInput"];
-            /** @description An approved sender ID on your account. Case-sensitive. */
+            /** @description An approved sender ID on your account that the token may use. Case-sensitive. */
             from: string;
             /** @description One E.164 number, or a list of 1 to 1000 of them. Repeated numbers are merged; see "Duplicate recipients". */
             to: components["schemas"]["Recipient"] | components["schemas"]["Recipient"][];
@@ -415,8 +418,7 @@ export interface components {
              *     means the default). With `false`, new numbers are kept out of
              *     contacts, groups and "send to all", and numbers already kept out
              *     stay out. Deleted contacts are restored, outside the address book
-             *     with `false`. Sending never adds contacts to a group. See
-             *     "Address book".
+             *     with `false`. See "Address book".
              *
              *     `1` / `0` and `"1"` / `"0"` are accepted as `true` / `false`. Any
              *     other value, including the strings `"true"` and `"false"`, is
@@ -424,6 +426,15 @@ export interface components {
              * @default true
              */
             save_contacts?: boolean | null;
+            /**
+             * @description Adds every recipient to this group (existing groups are kept).
+             *     The group's `id` as returned (`grp_…`). It does not send to the
+             *     group's other members. Any other value, a group that is not on
+             *     your account, or `save_contacts: false` in the same message is
+             *     rejected with `422 validation_failed`. See "Address book".
+             * @example grp_01JDQ3X7KD8M2N5P6R0T4VWXYZ
+             */
+            save_to_group_id?: string | null;
             /**
              * Format: date-time
              * @description When to send, as an ISO 8601 date-time with an explicit offset
@@ -468,6 +479,12 @@ export interface components {
                  * @default true
                  */
                 save_contacts?: boolean | null;
+                /**
+                 * @description Same as `save_to_group_id` on `POST /messages`, set per
+                 *     item. An invalid value fails that item only.
+                 * @example grp_01JDQ3X7KD8M2N5P6R0T4VWXYZ
+                 */
+                save_to_group_id?: string | null;
                 client_ref?: string | null;
             }[];
         };
@@ -566,6 +583,8 @@ export interface components {
                  *       personalised). See `fields`.
                  *     - `invalid_sender_id`: `from` is not an active sender ID on
                  *       your account.
+                 *     - `sender_id_not_allowed`: the token is limited to selected
+                 *       sender IDs, and `from` is not one of them.
                  *     - `unsupported_destination`: a recipient's country is not yet
                  *       supported. See `details.supported_countries`.
                  *     - `insufficient_balance`: the balance ran out before this item.
@@ -578,7 +597,7 @@ export interface components {
                  *       before resending.
                  * @enum {string}
                  */
-                code: "validation_failed" | "invalid_sender_id" | "unsupported_destination" | "insufficient_balance" | "no_valid_recipients" | "service_unavailable" | "server_error";
+                code: "validation_failed" | "invalid_sender_id" | "sender_id_not_allowed" | "unsupported_destination" | "insufficient_balance" | "no_valid_recipients" | "service_unavailable" | "server_error";
                 message: string;
                 /** @description Per-field messages for `validation_failed`, keyed by the field inside the item (e.g. `body`, `to.1`). */
                 fields?: {
@@ -958,6 +977,10 @@ export interface components {
          *     `details.required_scopes`; any one of them would allow the request.
          *     `phone_not_verified`: on the send endpoints, the account is on the
          *     free package and its phone number is not verified.
+         *     `sender_id_not_allowed`: on the send endpoints, the token is limited
+         *     to selected sender IDs and `from` is not one of them, or the
+         *     `Idempotency-Key` belongs to a request that used a sender ID the
+         *     token may not use.
          *     `forbidden`: the token may not perform this action.
          */
         Forbidden: {
@@ -1190,7 +1213,7 @@ export interface components {
          *     account's balance. This is an estimate made before any item is
          *     submitted, so nothing was sent or billed. `details.required` is the
          *     estimate and `details.available` the balance, both amounts (see
-         *     "Amounts").
+         *     "Amounts"). Not returned for a scheduled request.
          *
          *     The balance is checked again as each item is billed. If it runs out
          *     part-way through (for example because another request spent it), the
@@ -1349,7 +1372,9 @@ export interface components {
          * @description A unique key for this send (e.g. a UUID). Use a non-empty UTF-8
          *     string of at most 255 bytes. Retries with the same key and payload
          *     return the original response instead of sending and billing again.
-         *     Keys are scoped to your account and kept for 24 hours.
+         *     Keys are scoped to your account and kept for 24 hours. A token limited
+         *     to selected sender IDs gets `403 sender_id_not_allowed` for a key
+         *     whose original request used another one.
          */
         IdempotencyKey: string;
         /**
@@ -1422,7 +1447,8 @@ export interface operations {
                 /**
                  * @description Only the messages of this campaign: its `id` as returned in
                  *     `campaign.id` (`cmp_…`). Any other value is rejected with `422`;
-                 *     an id that is not one of your campaigns lists nothing.
+                 *     an id that is not one of your campaigns, or one of a sender ID the
+                 *     token may not use, lists nothing.
                  */
                 campaign_id?: components["schemas"]["CampaignId"];
                 client_ref?: string;
@@ -1499,7 +1525,9 @@ export interface operations {
                  * @description A unique key for this send (e.g. a UUID). Use a non-empty UTF-8
                  *     string of at most 255 bytes. Retries with the same key and payload
                  *     return the original response instead of sending and billing again.
-                 *     Keys are scoped to your account and kept for 24 hours.
+                 *     Keys are scoped to your account and kept for 24 hours. A token limited
+                 *     to selected sender IDs gets `403 sender_id_not_allowed` for a key
+                 *     whose original request used another one.
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
             };
@@ -1589,7 +1617,9 @@ export interface operations {
                  * @description A unique key for this send (e.g. a UUID). Use a non-empty UTF-8
                  *     string of at most 255 bytes. Retries with the same key and payload
                  *     return the original response instead of sending and billing again.
-                 *     Keys are scoped to your account and kept for 24 hours.
+                 *     Keys are scoped to your account and kept for 24 hours. A token limited
+                 *     to selected sender IDs gets `403 sender_id_not_allowed` for a key
+                 *     whose original request used another one.
                  */
                 "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
             };

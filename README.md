@@ -84,6 +84,24 @@ for (const item of result.results) {
 }
 ```
 
+## Add recipients to a group
+
+Sending adds new recipients to your contacts unless you pass `save_contacts: false`. To also add
+every recipient to one of your groups, pass the group's id as `save_to_group_id`, on a send or on
+each item of a bulk send:
+
+```ts
+await notify.messages.send({
+  from: 'MyBrand',
+  to: ['+94771234567', '+94712345678'],
+  body: 'Thanks for joining!',
+  save_to_group_id: 'grp_01JDQ3X7KD8M2N5P6R0T4VWXYZ',
+});
+```
+
+Only the numbers in `to` get the message: it is not sent to the group's other members.
+`save_to_group_id` cannot be combined with `save_contacts: false`.
+
 ## Text encoding
 
 The encoding is detected from `body`: Sinhala, Tamil and other text that GSM cannot carry is
@@ -141,17 +159,17 @@ if (page.nextCursor !== null) {
 
 Every error from an API call is a `NotifyError`, or a subclass for its family:
 
-| Class                      | When                                                                    | Extra        |
-| -------------------------- | ----------------------------------------------------------------------- | ------------ |
-| `AuthenticationError`      | `401`: a missing, invalid, expired or revoked token                     |              |
-| `PermissionError`          | `403`: account inactive, API v2 not enabled, or the token lacks a scope |              |
-| `NotFoundError`            | `404`: an unknown resource                                              |              |
-| `ValidationError`          | `422`: validation or a business rule (e.g. `invalid_sender_id`)         | `fields`     |
-| `InsufficientBalanceError` | `402`: not enough credits (`details.required`, `details.available`)     |              |
-| `RateLimitError`           | `429`, after the retries ran out                                        | `retryAfter` |
-| `IdempotencyError`         | an `Idempotency-Key` problem, e.g. `idempotency_key_reused`             |              |
-| `ServerError`              | `5xx`, after the retries ran out                                        |              |
-| `ConnectionError`          | no response: a network error or a timeout                               | `timedOut`   |
+| Class                      | When                                                                                                                            | Extra        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `AuthenticationError`      | `401`: a missing, invalid, expired or revoked token                                                                             |              |
+| `PermissionError`          | `403`: account inactive, phone number not verified, API v2 not enabled, or the token lacks a scope or may not use the sender ID |              |
+| `NotFoundError`            | `404`: an unknown resource, or a message or campaign of a sender ID the token may not use                                       |              |
+| `ValidationError`          | `422`: validation or a business rule (e.g. `invalid_sender_id`)                                                                 | `fields`     |
+| `InsufficientBalanceError` | `402`: not enough credits (`details.required`, `details.available`)                                                             |              |
+| `RateLimitError`           | `429`, after the retries ran out                                                                                                | `retryAfter` |
+| `IdempotencyError`         | an `Idempotency-Key` problem, e.g. `idempotency_key_reused`                                                                     |              |
+| `ServerError`              | `5xx`, after the retries ran out                                                                                                |              |
+| `ConnectionError`          | no response: a network error or a timeout                                                                                       | `timedOut`   |
 
 Each has `code` (the API's error code, e.g. `validation_failed`), `status`, `details`,
 `requestId` (quote it to support) and `docUrl`. An error from a send also has
@@ -226,6 +244,10 @@ await notify.messages.send(
   `error.details.campaign_ids` lists the campaigns it created (it is missing when they can't
   be determined: check by `client_ref` instead). Check them, e.g. with
   `notify.messages.list({ campaign_id })`, and send anything missing with a new key.
+- **`403 sender_id_not_allowed`** (`PermissionError`) **when you resend with an earlier key**: this
+  attempt sent nothing, but the original request may have gone out. The token may not use a
+  sender ID that request used. Resend with the same key and a token that may use it, or check by
+  `client_ref` with such a token. Don't switch to a new key before you know.
 - Any other `4xx` sent and billed nothing. Fix the request before you send it again.
 
 In a `sendBulk`, an item can fail on its own with `server_error` while the request succeeds.

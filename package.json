@@ -1,6 +1,6 @@
 {
   "name": "@notifylk/sdk",
-  "version": "1.0.0-beta.1",
+  "version": "1.0.0-beta.2",
   "description": "Official Node.js / TypeScript SDK for the Notify.lk API v2",
   "keywords": [
     "notify.lk",

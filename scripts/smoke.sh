@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 rm -rf .smoke
 mkdir -p .smoke/app
 pnpm pack --pack-destination .smoke >/dev/null
-tarball="$(cd .smoke && ls notifylk-*.tgz)"
+tarball="$(cd .smoke && ls notifylk-sdk-*.tgz)"
 cp smoke/esm.mjs smoke/cjs.cjs smoke/types.ts smoke/tsconfig.json .smoke/app/
 tsc="$(pwd)/node_modules/.bin/tsc"
 
